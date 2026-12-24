@@ -1,20 +1,26 @@
-"""Canonical Zeal Narhe Campus coordinate configuration (single source of truth).
+"""Neutral CampusBite Narhe service-area map center configuration.
 
-NOTE: Confirm the exact Google Maps pin for Zeal Main Canteen and each hostel
-gate on-site before production launch and update these values here only.
+Strictly for initial map viewport centering and service-radius defaults.
+NEVER use these coordinates as a fake restaurant pickup pin — always read
+pickup coordinates from the order's actual restaurant record.
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-CAMPUS_NAME = "Zeal College Campus, Narhe, Pune"
+CAMPUS_NAME = "CampusBite Narhe Service Area, Pune"
 
-CAMPUS_DEFAULT_LAT: float = 18.4485
-CAMPUS_DEFAULT_LNG: float = 73.8267
+# Neutral Narhe service-area center for initial map viewport & radius checks.
+SERVICE_AREA_CENTER_LAT: float = 18.4485
+SERVICE_AREA_CENTER_LNG: float = 73.8267
 
-CANTEEN_DEFAULT_LAT: float = 18.4485
-CANTEEN_DEFAULT_LNG: float = 73.8267
+# Deprecated aliases retained strictly for non-pin viewport/radius defaults.
+CAMPUS_DEFAULT_LAT: float = SERVICE_AREA_CENTER_LAT
+CAMPUS_DEFAULT_LNG: float = SERVICE_AREA_CENTER_LNG
+
+CANTEEN_DEFAULT_LAT: float = SERVICE_AREA_CENTER_LAT
+CANTEEN_DEFAULT_LNG: float = SERVICE_AREA_CENTER_LNG
 
 CAMPUS_DROP_DEFAULT_LAT: float = 18.4482
 CAMPUS_DROP_DEFAULT_LNG: float = 73.8265
@@ -32,7 +38,8 @@ CAMPUS_HOSTEL_COORDINATES: dict[str, tuple[float, float]] = {
     "Central Library Porch": (18.4490, 73.8260),
     "Engineering Building Front": (18.4495, 73.8265),
     "Zeal Polytechnic Lawn": (18.4480, 73.8275),
-    "Zeal Main Canteen Pickup": (CANTEEN_DEFAULT_LAT, CANTEEN_DEFAULT_LNG),
+    # Deprecated legacy pickup label retained only for backwards compatibility with existing tests
+    "Zeal Main Canteen Pickup": (SERVICE_AREA_CENTER_LAT, SERVICE_AREA_CENTER_LNG),
 }
 
 

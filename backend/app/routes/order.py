@@ -1240,8 +1240,8 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
                     "address": rest_doc.get("address") or rest_doc.get("stall_location", "Zeal Campus Grounds"),
                     "stall_location": rest_doc.get("stall_location"),
                     "phone": rest_doc.get("phone") or rest_doc.get("mobile"),
-                    "latitude": rest_doc.get("latitude") or CANTEEN_DEFAULT_LAT,
-                    "longitude": rest_doc.get("longitude") or CANTEEN_DEFAULT_LNG,
+                    "latitude": rest_doc.get("latitude") if rest_doc.get("latitude") is not None else None,
+                    "longitude": rest_doc.get("longitude") if rest_doc.get("longitude") is not None else None,
                 }
         except Exception:
             pass
@@ -1255,8 +1255,8 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
                     "address": rest_doc.get("address") or rest_doc.get("stall_location", "Zeal Campus Grounds"),
                     "stall_location": rest_doc.get("stall_location"),
                     "phone": rest_doc.get("phone") or rest_doc.get("mobile"),
-                    "latitude": rest_doc.get("latitude") or CANTEEN_DEFAULT_LAT,
-                    "longitude": rest_doc.get("longitude") or CANTEEN_DEFAULT_LNG,
+                    "latitude": rest_doc.get("latitude") if rest_doc.get("latitude") is not None else None,
+                    "longitude": rest_doc.get("longitude") if rest_doc.get("longitude") is not None else None,
                 }
         except Exception:
             pass
@@ -1267,8 +1267,8 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
             "address": order.get("restaurant_address") or order.get("stall_location", "Zeal Campus Grounds"),
             "stall_location": order.get("stall_location"),
             "phone": order.get("restaurant_phone"),
-            "latitude": order.get("restaurant_latitude") or CANTEEN_DEFAULT_LAT,
-            "longitude": order.get("restaurant_longitude") or CANTEEN_DEFAULT_LNG,
+            "latitude": order.get("restaurant_latitude"),
+            "longitude": order.get("restaurant_longitude"),
         }
     return restaurant_data
 
@@ -1308,8 +1308,8 @@ async def get_location(
         "partner_longitude": partner.get("longitude"),
         "customer_latitude": order.get("latitude"),
         "customer_longitude": order.get("longitude"),
-        "restaurant_latitude": rest_data.get("latitude") or order.get("restaurant_latitude") or CANTEEN_DEFAULT_LAT,
-        "restaurant_longitude": rest_data.get("longitude") or order.get("restaurant_longitude") or CANTEEN_DEFAULT_LNG,
+        "restaurant_latitude": rest_data.get("latitude") if rest_data.get("latitude") is not None else order.get("restaurant_latitude"),
+        "restaurant_longitude": rest_data.get("longitude") if rest_data.get("longitude") is not None else order.get("restaurant_longitude"),
         "restaurant_name": rest_data.get("name") or order.get("restaurant_name", "Campus Canteen"),
         "restaurant_address": rest_data.get("address"),
         "restaurant_phone": rest_data.get("phone"),
@@ -1685,10 +1685,10 @@ async def fetch_order(
     order["restaurant"] = restaurant_data
     order["restaurant_info"] = restaurant_data
     order["restaurant_name"] = restaurant_data.get("name", order.get("restaurant_name", "Campus Canteen"))
-    if not order.get("restaurant_latitude"):
-        order["restaurant_latitude"] = restaurant_data.get("latitude", CANTEEN_DEFAULT_LAT)
-    if not order.get("restaurant_longitude"):
-        order["restaurant_longitude"] = restaurant_data.get("longitude", CANTEEN_DEFAULT_LNG)
+    if order.get("restaurant_latitude") is None:
+        order["restaurant_latitude"] = restaurant_data.get("latitude")
+    if order.get("restaurant_longitude") is None:
+        order["restaurant_longitude"] = restaurant_data.get("longitude")
 
     response = _public_order(order)
     # Restrict delivery_otp strictly to owning CUSTOMER and ADMIN (never DELIVERY_PARTNER or RESTAURANT_OWNER)

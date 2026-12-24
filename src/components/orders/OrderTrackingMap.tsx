@@ -5,11 +5,15 @@ import { GoogleMap, MarkerF, PolylineF, useJsApiLoader } from "@react-google-map
 import type { Order } from "@/types/orders";
 import { Bike, MapPin, Store, Navigation } from "lucide-react";
 import {
-  CANTEEN_DEFAULT_LAT,
-  CANTEEN_DEFAULT_LNG,
-  CAMPUS_DROP_DEFAULT_LAT,
-  CAMPUS_DROP_DEFAULT_LNG,
+  SERVICE_AREA_CENTER_LAT,
+  SERVICE_AREA_CENTER_LNG,
 } from "@/lib/campusConfig";
+
+function toValidCoord(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+}
 
 export type OrderTrackingMapProps = {
   order: Order;
@@ -61,35 +65,35 @@ function createSvgMarker(emoji: string, bgColor: string): google.maps.Icon | und
 export function OrderTrackingMap({ order, className = "" }: OrderTrackingMapProps) {
   const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
 
-  // 1. Canteen coordinates
-  const canteenLat = Number(
-    order.restaurant_latitude ||
-    order.restaurant_info?.latitude ||
-    order.restaurant?.latitude ||
-    CANTEEN_DEFAULT_LAT
-  );
-  const canteenLng = Number(
-    order.restaurant_longitude ||
-    order.restaurant_info?.longitude ||
-    order.restaurant?.longitude ||
-    CANTEEN_DEFAULT_LNG
-  );
+  // 1. Restaurant pickup coordinates (STRICT: never substitute a fake default pickup pin)
+  const rawCanteenLat =
+    toValidCoord(order.restaurant?.latitude) ??
+    toValidCoord(order.restaurant_info?.latitude) ??
+    toValidCoord(order.restaurant_latitude);
+  const rawCanteenLng =
+    toValidCoord(order.restaurant?.longitude) ??
+    toValidCoord(order.restaurant_info?.longitude) ??
+    toValidCoord(order.restaurant_longitude);
+  const hasCanteenPin =
+    rawCanteenLat !== null &&
+    rawCanteenLng !== null &&
+    rawCanteenLat >= -90 &&
+    rawCanteenLat <= 90 &&
+    rawCanteenLng >= -180 &&
+    rawCanteenLng <= 180;
 
-  // 2. Customer drop coordinates
+  // 2. Customer drop coordinates (STRICT: never invent a fake customer pin)
   const customerGeo = (order as unknown as { delivery_address?: { geo_point?: { coordinates?: number[] } } })
     ?.delivery_address?.geo_point?.coordinates;
-  const customerLat = Number(
-    (Array.isArray(customerGeo) && customerGeo[1]) ||
-    order.latitude ||
-    CAMPUS_DROP_DEFAULT_LAT
-  );
-  const customerLng = Number(
-    (Array.isArray(customerGeo) && customerGeo[0]) ||
-    order.longitude ||
-    CAMPUS_DROP_DEFAULT_LNG
-  );
+  const customerLat =
+    (Array.isArray(customerGeo) ? toValidCoord(customerGeo[1]) : null) ??
+    toValidCoord(order.latitude);
+  const customerLng =
+    (Array.isArray(customerGeo) ? toValidCoord(customerGeo[0]) : null) ??
+    toValidCoord(order.longitude);
+  const hasCustomerPin = customerLat !== null && customerLng !== null;
 
-  // 3. Runner coordinates
+  // 3. Runner coordinates (real GPS only, or interpolated only when BOTH pickup and drop exist)
   const runner = order.delivery_partner || (order as unknown as { runner?: { name?: string; phone?: string; current_location?: { coordinates?: number[] }; latitude?: number; longitude?: number } })?.runner;
   const runnerGeo = (runner as { current_location?: { coordinates?: number[] } })?.current_location?.coordinates;
   const normalizedStatus = (order.status || "").toUpperCase().replace(/[-\s]/g, "_");
@@ -98,31 +102,46 @@ export function OrderTrackingMap({ order, className = "" }: OrderTrackingMapProp
     normalizedStatus === "ARRIVED_AT_GATE" ||
     normalizedStatus === "IN_TRANSIT";
 
-  const runnerLat = Number(
-    runner?.latitude ||
-    (Array.isArray(runnerGeo) && runnerGeo[1]) ||
-    (isOutForDelivery
-      ? canteenLat + (customerLat - canteenLat) * 0.55
-      : canteenLat + 0.0003)
-  );
-  const runnerLng = Number(
-    runner?.longitude ||
-    (Array.isArray(runnerGeo) && runnerGeo[0]) ||
-    (isOutForDelivery
-      ? canteenLng + (customerLng - canteenLng) * 0.55
-      : canteenLng - 0.0002)
-  );
+  const rawRunnerLat =
+    toValidCoord(runner?.latitude) ??
+    (Array.isArray(runnerGeo) ? toValidCoord(runnerGeo[1]) : null);
+  const rawRunnerLng =
+    toValidCoord(runner?.longitude) ??
+    (Array.isArray(runnerGeo) ? toValidCoord(runnerGeo[0]) : null);
 
-  const center = useMemo(() => ({
-    lat: (canteenLat + customerLat) / 2,
-    lng: (canteenLng + customerLng) / 2,
-  }), [canteenLat, customerLat, canteenLng, customerLng]);
+  const runnerLat =
+    rawRunnerLat ??
+    (hasCanteenPin && hasCustomerPin && isOutForDelivery
+      ? rawCanteenLat + (customerLat - rawCanteenLat) * 0.55
+      : null);
+  const runnerLng =
+    rawRunnerLng ??
+    (hasCanteenPin && hasCustomerPin && isOutForDelivery
+      ? rawCanteenLng + (customerLng - rawCanteenLng) * 0.55
+      : null);
+  const hasRunnerPin = runnerLat !== null && runnerLng !== null;
 
-  const pathCoords = useMemo(() => [
-    { lat: canteenLat, lng: canteenLng },
-    { lat: runnerLat, lng: runnerLng },
-    { lat: customerLat, lng: customerLng },
-  ], [canteenLat, canteenLng, runnerLat, runnerLng, customerLat, customerLng]);
+  const center = useMemo(() => {
+    const pts: Array<{ lat: number; lng: number }> = [];
+    if (hasCanteenPin) pts.push({ lat: rawCanteenLat, lng: rawCanteenLng });
+    if (hasRunnerPin) pts.push({ lat: runnerLat, lng: runnerLng });
+    if (hasCustomerPin) pts.push({ lat: customerLat, lng: customerLng });
+    if (pts.length === 0) {
+      return { lat: SERVICE_AREA_CENTER_LAT, lng: SERVICE_AREA_CENTER_LNG };
+    }
+    return {
+      lat: pts.reduce((s, p) => s + p.lat, 0) / pts.length,
+      lng: pts.reduce((s, p) => s + p.lng, 0) / pts.length,
+    };
+  }, [hasCanteenPin, rawCanteenLat, rawCanteenLng, hasRunnerPin, runnerLat, runnerLng, hasCustomerPin, customerLat, customerLng]);
+
+  const pathCoords = useMemo(() => {
+    const pts: Array<{ lat: number; lng: number }> = [];
+    if (hasCanteenPin) pts.push({ lat: rawCanteenLat, lng: rawCanteenLng });
+    if (hasRunnerPin) pts.push({ lat: runnerLat, lng: runnerLng });
+    if (hasCustomerPin) pts.push({ lat: customerLat, lng: customerLng });
+    return pts;
+  }, [hasCanteenPin, rawCanteenLat, rawCanteenLng, hasRunnerPin, runnerLat, runnerLng, hasCustomerPin, customerLat, customerLng]);
 
   const { isLoaded, loadError } = useJsApiLoader({
     id: "campusbite-google-map-tracker",
@@ -131,15 +150,22 @@ export function OrderTrackingMap({ order, className = "" }: OrderTrackingMapProp
 
   const onMapLoad = useCallback((map: google.maps.Map) => {
     try {
-      const bounds = new google.maps.LatLngBounds();
-      bounds.extend({ lat: canteenLat, lng: canteenLng });
-      bounds.extend({ lat: runnerLat, lng: runnerLng });
-      bounds.extend({ lat: customerLat, lng: customerLng });
-      map.fitBounds(bounds, 50);
+      const pts: Array<{ lat: number; lng: number }> = [];
+      if (hasCanteenPin) pts.push({ lat: rawCanteenLat, lng: rawCanteenLng });
+      if (hasRunnerPin) pts.push({ lat: runnerLat, lng: runnerLng });
+      if (hasCustomerPin) pts.push({ lat: customerLat, lng: customerLng });
+      if (pts.length >= 2) {
+        const bounds = new google.maps.LatLngBounds();
+        for (const pt of pts) bounds.extend(pt);
+        map.fitBounds(bounds, 50);
+      } else if (pts.length === 1) {
+        map.setCenter(pts[0]);
+        map.setZoom(16);
+      }
     } catch {
       // ignore
     }
-  }, [canteenLat, canteenLng, runnerLat, runnerLng, customerLat, customerLng]);
+  }, [hasCanteenPin, rawCanteenLat, rawCanteenLng, hasRunnerPin, runnerLat, runnerLng, hasCustomerPin, customerLat, customerLng]);
 
   // Fallback visual animated graphic if API key is not present or failed to load
   if (!apiKey || loadError || !isLoaded) {
@@ -174,15 +200,17 @@ export function OrderTrackingMap({ order, className = "" }: OrderTrackingMapProp
             <div className="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-1 bg-stone-700/80 rounded-full" />
             <div className="absolute left-6 right-1/2 top-1/2 -translate-y-1/2 h-1 bg-gradient-to-r from-orange-500 to-amber-500 rounded-full" />
 
-            {/* 1. Canteen Marker */}
+            {/* 1. Restaurant Pickup Marker */}
             <div className="relative flex flex-col items-center group">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-600 text-white text-lg shadow-lg shadow-orange-600/30 ring-2 ring-white/80">
+              <div className={`flex h-11 w-11 items-center justify-center rounded-2xl text-white text-lg shadow-lg ring-2 ring-white/80 ${hasCanteenPin ? "bg-orange-600 shadow-orange-600/30" : "bg-stone-700 border border-dashed border-stone-400"}`}>
                 🍲
               </div>
               <span className="mt-1.5 text-[11px] font-bold text-stone-200 truncate max-w-[85px] sm:max-w-none">
-                {order.restaurant_name || "Canteen"}
+                {order.restaurant_name || "Pickup Restaurant"}
               </span>
-              <span className="text-[9px] text-stone-400">Pickup Counter</span>
+              <span className={`text-[9px] ${hasCanteenPin ? "text-stone-400" : "text-amber-300 font-semibold"}`}>
+                {hasCanteenPin ? "Pickup Counter" : "Pickup pin not configured"}
+              </span>
             </div>
 
             {/* 2. Runner Moving Marker */}
@@ -219,10 +247,12 @@ export function OrderTrackingMap({ order, className = "" }: OrderTrackingMapProp
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2 text-[11px] text-stone-400">
           <span className="flex items-center gap-1 truncate">
             <Navigation className="h-3 w-3 text-orange-400 shrink-0" />
-            <span>Path: {order.restaurant_name || "Canteen"} ➔ Drop Point</span>
+            <span>Path: {order.restaurant_name || "Pickup"} ➔ Drop Point</span>
           </span>
           <span className="font-mono text-stone-300 text-[10px]">
-            GPS: {canteenLat.toFixed(4)}, {canteenLng.toFixed(4)}
+            {hasCanteenPin
+              ? `GPS: ${rawCanteenLat.toFixed(4)}, ${rawCanteenLng.toFixed(4)}`
+              : "Pickup pin not configured"}
           </span>
         </div>
       </div>
@@ -235,6 +265,14 @@ export function OrderTrackingMap({ order, className = "" }: OrderTrackingMapProp
       className={`h-64 sm:h-72 w-full rounded-2xl overflow-hidden shadow-inner border border-gray-200 relative mb-4 ${className}`}
       data-testid="google-maps-live-tracker"
     >
+      {!hasCanteenPin && (
+        <div
+          data-testid="missing-pickup-pin-notice"
+          className="absolute top-3 left-3 right-3 z-10 rounded-xl bg-amber-50/95 border border-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-900 shadow-sm"
+        >
+          Pickup pin not configured for this restaurant. Showing available live tracking pins only.
+        </div>
+      )}
       <GoogleMap
         mapContainerStyle={mapContainerStyle}
         center={center}
@@ -242,36 +280,44 @@ export function OrderTrackingMap({ order, className = "" }: OrderTrackingMapProp
         options={defaultMapOptions}
         onLoad={onMapLoad}
       >
-        {/* Polyline connecting Canteen -> Runner -> Drop Point */}
-        <PolylineF
-          path={pathCoords}
-          options={{
-            strokeColor: "#ea580c",
-            strokeOpacity: 1.0,
-            strokeWeight: 4,
-          }}
-        />
+        {/* Polyline connecting available pins */}
+        {pathCoords.length >= 2 && (
+          <PolylineF
+            path={pathCoords}
+            options={{
+              strokeColor: "#ea580c",
+              strokeOpacity: 1.0,
+              strokeWeight: 4,
+            }}
+          />
+        )}
 
-        {/* 1. Canteen Marker */}
-        <MarkerF
-          position={{ lat: canteenLat, lng: canteenLng }}
-          title={order.restaurant_name || "Campus Canteen"}
-          icon={createSvgMarker("🍲", "#ea580c")}
-        />
+        {/* 1. Restaurant Pickup Marker (only when real saved coordinates exist) */}
+        {hasCanteenPin && (
+          <MarkerF
+            position={{ lat: rawCanteenLat, lng: rawCanteenLng }}
+            title={order.restaurant_name || "Pickup Restaurant"}
+            icon={createSvgMarker("🍲", "#ea580c")}
+          />
+        )}
 
         {/* 2. Runner Live GPS Marker */}
-        <MarkerF
-          position={{ lat: runnerLat, lng: runnerLng }}
-          title={runner?.name || "Campus Courier"}
-          icon={createSvgMarker("🛵", "#f59e0b")}
-        />
+        {hasRunnerPin && (
+          <MarkerF
+            position={{ lat: runnerLat, lng: runnerLng }}
+            title={runner?.name || "Campus Courier"}
+            icon={createSvgMarker("🛵", "#f59e0b")}
+          />
+        )}
 
         {/* 3. Customer Drop Location Marker */}
-        <MarkerF
-          position={{ lat: customerLat, lng: customerLng }}
-          title={order.address || "Delivery Drop Location"}
-          icon={createSvgMarker("📍", "#10b981")}
-        />
+        {hasCustomerPin && (
+          <MarkerF
+            position={{ lat: customerLat, lng: customerLng }}
+            title={order.address || "Delivery Drop Location"}
+            icon={createSvgMarker("📍", "#10b981")}
+          />
+        )}
       </GoogleMap>
     </div>
   );

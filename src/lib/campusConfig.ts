@@ -1,19 +1,30 @@
 /**
- * Canonical Zeal Narhe Campus coordinate configuration (single source of truth).
+ * Neutral CampusBite Narhe service-area map center configuration.
  *
- * NOTE: Confirm the exact Google Maps pin for Zeal Main Canteen and each hostel
- * gate on-site before production launch and update these values here only.
+ * Strictly for initial map viewport centering and service-radius defaults.
+ * NEVER use these coordinates as a fake restaurant pickup pin — always read
+ * pickup coordinates from the order's actual restaurant record.
  */
 
-export const CAMPUS_NAME = "Zeal College Campus, Narhe, Pune";
+export const CAMPUS_NAME = "CampusBite Narhe Service Area, Pune";
 
-export const CAMPUS_DEFAULT_LAT = 18.4485;
-export const CAMPUS_DEFAULT_LNG = 73.8267;
+/** Neutral Narhe service-area center for initial map viewport & radius checks. */
+export const SERVICE_AREA_CENTER_LAT = 18.4485;
+export const SERVICE_AREA_CENTER_LNG = 73.8267;
 
-export const CANTEEN_DEFAULT_LAT = 18.4485;
-export const CANTEEN_DEFAULT_LNG = 73.8267;
+/** @deprecated Use SERVICE_AREA_CENTER_LAT (viewport/radius default only, never a restaurant pin). */
+export const CAMPUS_DEFAULT_LAT = SERVICE_AREA_CENTER_LAT;
+/** @deprecated Use SERVICE_AREA_CENTER_LNG (viewport/radius default only, never a restaurant pin). */
+export const CAMPUS_DEFAULT_LNG = SERVICE_AREA_CENTER_LNG;
 
+/** @deprecated Viewport fallback alias only — never use to plot a fake restaurant pickup marker. */
+export const CANTEEN_DEFAULT_LAT = SERVICE_AREA_CENTER_LAT;
+/** @deprecated Viewport fallback alias only — never use to plot a fake restaurant pickup marker. */
+export const CANTEEN_DEFAULT_LNG = SERVICE_AREA_CENTER_LNG;
+
+/** @deprecated Viewport fallback alias only — never use as a real customer delivery pin. */
 export const CAMPUS_DROP_DEFAULT_LAT = 18.4482;
+/** @deprecated Viewport fallback alias only — never use as a real customer delivery pin. */
 export const CAMPUS_DROP_DEFAULT_LNG = 73.8265;
 
 export const CAMPUS_MAX_DELIVERY_RADIUS_METERS = 2000;
