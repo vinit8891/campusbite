@@ -273,6 +273,7 @@ describe("OrderSummary Component", () => {
       restaurant_email: "rest@campus.in",
       customer_name: "John Doe",
       phone: "9876543210",
+      address: "Room 101, Block A",
       payment_method: "online",
       total: 146.1,
       status: "Pending",

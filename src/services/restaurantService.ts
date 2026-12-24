@@ -188,7 +188,7 @@ export async function getRestaurantSettlements(
           .split("@")[0]
           .replace(/[._-]/g, " ")
           .replace(/\b\w/g, (c) => c.toUpperCase())
-      : "Campus Canteen");
+      : "Partner Restaurant");
 
   const cleanSlug = (restaurant?.slug || restaurant?.name || "canteen")
     .toLowerCase()
@@ -286,7 +286,7 @@ export async function getRestaurantSettlements(
         String(o.status || "").toLowerCase().trim()
       );
       if ((matchEmail || matchName) && isDelivered) {
-        if (o.restaurant_name && (restaurantName === "Campus Canteen" || restaurantName === "Taj")) {
+        if (o.restaurant_name && restaurantName === "Partner Restaurant") {
           restaurantName = o.restaurant_name;
         }
         allDeliveredOrders.push(o as unknown as Order);
@@ -317,7 +317,7 @@ export async function getRestaurantSettlements(
                 isDelivered &&
                 !allDeliveredOrders.some((x) => x._id === o._id)
               ) {
-                if (o.restaurant_name && (restaurantName === "Campus Canteen" || restaurantName === "Taj")) {
+                if (o.restaurant_name && restaurantName === "Partner Restaurant") {
                   restaurantName = o.restaurant_name;
                 }
                 allDeliveredOrders.push(o);

@@ -17,7 +17,9 @@ import {
   Ticket,
   Banknote,
 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { ROUTES } from "@/lib/routes";
+import { AUTH_STORAGE_KEYS } from "@/lib/authTokens";
 
 export interface AdminSidebarProps {
   onLogout: () => void;
@@ -45,6 +47,19 @@ export function AdminSidebar({
   className = "",
 }: AdminSidebarProps) {
   const pathname = usePathname();
+  const [adminEmail, setAdminEmail] = useState<string>("Admin Session");
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(AUTH_STORAGE_KEYS.adminUser);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { email?: string };
+        if (parsed?.email) setAdminEmail(parsed.email);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, []);
 
   const navGroups: NavGroup[] = [
     {
@@ -229,7 +244,7 @@ export function AdminSidebar({
           <div className="min-w-0 pr-2">
             <p className="font-bold text-white truncate">Super Admin</p>
             <p className="text-[11px] text-stone-400 truncate">
-              campusbite@admin
+              {adminEmail}
             </p>
           </div>
           <div className="flex items-center gap-1.5 rounded-full bg-emerald-950/80 border border-emerald-800/60 px-2 py-0.5 text-[10px] font-bold text-emerald-400 shrink-0">

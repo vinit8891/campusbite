@@ -261,10 +261,9 @@ export default function RestaurantOnboardingWizard() {
       });
       toast.success("Document uploaded successfully!");
     } catch (err: any) {
-      // Fallback for local mock file representation
-      const mockUrl = `/uploads/kyc/${Date.now()}_${file.name.replace(/\s+/g, "_")}`;
-      setFormData((prev) => ({ ...prev, [field]: mockUrl }));
-      toast.info("Document saved (preview mode).");
+      const msg = err?.message || "Failed to upload document. Please retry with a JPG, PNG, or PDF under 5 MB.";
+      setErrors((prev) => ({ ...prev, [field]: msg }));
+      toast.error(msg);
     } finally {
       if (field === "compliance_doc_url") setUploadingDoc(false);
       else setUploadingPhoto(false);

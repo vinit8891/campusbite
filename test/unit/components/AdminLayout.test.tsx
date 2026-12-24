@@ -76,7 +76,7 @@ describe("Admin Layout & Responsive Navigation Overhaul", () => {
       render(<AdminSidebar onLogout={vi.fn()} />);
 
       expect(screen.getByText("Super Admin")).toBeInTheDocument();
-      expect(screen.getByText("campusbite@admin")).toBeInTheDocument();
+      expect(screen.getByText("Admin Session")).toBeInTheDocument();
       expect(screen.getByText("API Online")).toBeInTheDocument();
     });
 

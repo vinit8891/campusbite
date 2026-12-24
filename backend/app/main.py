@@ -152,15 +152,7 @@ app.add_middleware(RateLimitMiddleware)
 app.add_middleware(RequestLoggingMiddleware)
 app.add_middleware(RequestIdMiddleware)
 
-allowed_origins = [
-    origin.strip()
-    for origin in settings.ALLOWED_ORIGINS.split(",")
-    if origin.strip() and origin.strip() != "*"
-] if settings.ALLOWED_ORIGINS else [
-    "https://campusbite-beta.vercel.app",
-    "https://campusbite.vercel.app",
-    "http://localhost:3000",
-]
+allowed_origins = get_allowed_origins()
 
 app.add_middleware(
     CORSMiddleware,

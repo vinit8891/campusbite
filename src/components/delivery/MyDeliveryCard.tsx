@@ -125,7 +125,7 @@ export function MyDeliveryCard({
           <div className="flex-1 min-w-0">
             <span className="text-[10px] uppercase font-bold text-zinc-400 block">Pickup Point</span>
             <p className="font-semibold text-zinc-900 truncate">
-              {order.restaurant_name || order.restaurant?.name || 'Campus Canteen'}
+              {order.restaurant_name || order.restaurant?.name || 'Partner Restaurant'}
             </p>
             <p className="text-[11px] text-zinc-500 truncate">
               {order.restaurant_address || order.restaurant?.address || 'Zeal College Campus'}

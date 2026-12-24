@@ -809,7 +809,7 @@ async def mark_canteen_settlement_paid(
     restaurant_name = (
         (rest_doc.get("name") if rest_doc else None)
         or payload.get("restaurant_name")
-        or "Campus Canteen"
+        or "Partner Restaurant"
     )
     restaurant_email = (
         (rest_doc.get("email") if rest_doc else None)

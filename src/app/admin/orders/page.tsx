@@ -166,7 +166,7 @@ export default function AdminOrdersPage() {
       )}
 
       {loading ? (
-        <AdminTableSkeleton rows={6} columns={9} />
+        <AdminTableSkeleton rows={6} columns={10} />
       ) : orders.length === 0 ? (
         <AdminEmptyState
           title="No orders found"

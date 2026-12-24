@@ -17,7 +17,7 @@ export const ZEAL_CAMPUS_SPOTS = [
   { label: "Zeal Polytechnic Lawn", value: "Zeal Polytechnic Lawn", icon: "🌿" },
   { label: "Central Library Porch", value: "Central Library Porch", icon: "📚" },
   { label: "Engineering Building Front", value: "Engineering Building Front", icon: "🏛️" },
-  { label: "Zeal Main Canteen Pickup", value: "Zeal Main Canteen Pickup", icon: "🍲" },
+  { label: "Counter Takeaway (Self Pickup)", value: "Counter Takeaway (Self Pickup)", icon: "🍲" },
 ];
 
 function useSafeAuth() {
@@ -118,6 +118,7 @@ export default function AddressForm() {
     normType === "takeaway" ||
     normType === "counter_takeaway" ||
     normType === "pickup" ||
+    checkout.hostel_block === "Counter Takeaway (Self Pickup)" ||
     checkout.hostel_block === "Zeal Main Canteen Pickup";
 
   const deliveryType = isTakeaway ? "COUNTER_TAKEAWAY" : "DELIVERY";
@@ -127,13 +128,14 @@ export default function AddressForm() {
       setCheckout((prev) => ({
         ...prev,
         delivery_type: "COUNTER_TAKEAWAY",
-        hostel_block: "Zeal Main Canteen Pickup",
+        hostel_block: "Counter Takeaway (Self Pickup)",
       }));
     } else {
       setCheckout((prev) => ({
         ...prev,
         delivery_type: "HOSTEL_BATCH",
         hostel_block:
+          prev.hostel_block === "Counter Takeaway (Self Pickup)" ||
           prev.hostel_block === "Zeal Main Canteen Pickup"
             ? "Hostel Block A"
             : prev.hostel_block || "Hostel Block A",

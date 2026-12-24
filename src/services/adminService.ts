@@ -363,16 +363,6 @@ export async function rejectPendingRemittance(
 }
 
 /**
- * Acknowledges / clears rider cash-in-hand remittance (backward compatibility alias).
- */
-export async function remitRiderDuesAdmin(
-  phone: string,
-  amount?: number
-): Promise<{ success: boolean; message: string }> {
-  return approveRiderRemittance(phone, amount);
-}
-
-/**
  * Records a completed daily UPI settlement batch for a canteen.
  */
 export async function recordCanteenSettlementAdmin(payload: {
@@ -723,32 +713,7 @@ export async function getAdminCanteenDailyBreakdown(
   // 3. Read in-memory and local orders
   const orders = getAllInMemoryOrders();
 
-  // 4. Default canteen list if restaurants query empty
-  if (restaurants.length === 0) {
-    restaurants = [
-      {
-        _id: "canteen-1",
-        slug: "taj-canteen",
-        name: "Taj Canteen",
-        email: "taj@campusbite.in",
-        image: "/images/canteen-1.jpg",
-      },
-      {
-        _id: "canteen-2",
-        slug: "punjabi-rasoi",
-        name: "Punjabi Rasoi",
-        email: "punjabi.rasoi@campusbite.in",
-        image: "/images/canteen-2.jpg",
-      },
-      {
-        _id: "canteen-3",
-        slug: "south-mess",
-        name: "South Mess & Tiffins",
-        email: "south.mess@campusbite.in",
-        image: "/images/canteen-3.jpg",
-      },
-    ];
-  }
+  // Rely strictly on real restaurant documents (no hardcoded demo canteens)
 
   const results: CanteenDailySettlement[] = restaurants.map((r) => {
     const rEmail = (r.email || "").toLowerCase().trim();
@@ -1287,18 +1252,14 @@ export async function acknowledgeCourierRemittanceAdmin(
   courierId: string,
   payload?: { amount?: number; utr?: string }
 ) {
-  try {
-    return await authJson<{ success: boolean; message: string; net_cash_due?: number }>(
-      `/admin/settlements/couriers/${encodeURIComponent(courierId)}/remit`,
-      {
-        ...ADMIN_JSON,
-        method: "POST",
-        body: JSON.stringify(payload || {}),
-      }
-    );
-  } catch (_) {
-    return await remitRiderDuesAdmin(courierId, payload?.amount);
-  }
+  return await authJson<{ success: boolean; message: string; net_cash_due?: number }>(
+    `/admin/settlements/couriers/${encodeURIComponent(courierId)}/remit`,
+    {
+      ...ADMIN_JSON,
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }
+  );
 }
 
 export async function toggleCourierLockAdmin(

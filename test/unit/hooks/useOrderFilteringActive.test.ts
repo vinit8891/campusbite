@@ -4,8 +4,15 @@ import { useOrderFiltering } from "@/hooks/orders/useOrderFiltering";
 import type { Order } from "@/types/orders";
 
 describe("useOrderFiltering active orders filtering", () => {
+  const baseOrderFields = {
+    restaurant_email: "kitchen@campus.edu",
+    customer_name: "Test Student",
+    phone: "9876543210",
+    address: "Hostel Block A",
+  };
   const mockOrders: Order[] = [
     {
+      ...baseOrderFields,
       _id: "ord-active-cod",
       restaurant_name: "Campus Diner",
       status: "Accepted",
@@ -16,6 +23,7 @@ describe("useOrderFiltering active orders filtering", () => {
       created_at: new Date().toISOString(),
     },
     {
+      ...baseOrderFields,
       _id: "ord-active-online-paid",
       restaurant_name: "Zeal Canteen",
       status: "Preparing",
@@ -26,6 +34,7 @@ describe("useOrderFiltering active orders filtering", () => {
       created_at: new Date().toISOString(),
     },
     {
+      ...baseOrderFields,
       _id: "ord-unpaid-online-processing",
       restaurant_name: "Campus Diner",
       status: "Pending",
@@ -36,6 +45,7 @@ describe("useOrderFiltering active orders filtering", () => {
       created_at: new Date().toISOString(),
     },
     {
+      ...baseOrderFields,
       _id: "ord-cancelled",
       restaurant_name: "Campus Grill",
       status: "Cancelled",
@@ -46,6 +56,7 @@ describe("useOrderFiltering active orders filtering", () => {
       created_at: new Date().toISOString(),
     },
     {
+      ...baseOrderFields,
       _id: "ord-delivered",
       restaurant_name: "Campus Diner",
       status: "Delivered",

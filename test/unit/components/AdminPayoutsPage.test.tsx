@@ -154,10 +154,9 @@ describe("AdminPayoutsPage Component", () => {
     vi.spyOn(adminService, "fetchAdminCurrentDisbursalBatches").mockResolvedValue(mockBatchResponse);
     const settleBatchSpy = vi.spyOn(adminService, "settleAdminPayoutBatch").mockResolvedValue({
       success: true,
-      settled_ledgers_count: 3,
-      batch_payout_date: "2026-10-16",
+      message: "Batch settled",
+      settled_count: 3,
       utr_number: "UTR/CB/TEST/123456",
-      status: "SETTLED",
     });
 
     const user = userEvent.setup();

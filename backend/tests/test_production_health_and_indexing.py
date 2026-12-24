@@ -157,7 +157,7 @@ async def test_seeder_purge_transactional_data():
 
 
 @pytest.mark.asyncio
-async def test_seeder_seed_canteens_and_admin():
+async def test_seeder_seed_canteens_and_admin(monkeypatch):
     """Seed function creates/updates admin, canonical Zeal canteens with 18% commission and 5% GST."""
     mock_db = MagicMock()
     users_col = AsyncMock()
@@ -182,6 +182,7 @@ async def test_seeder_seed_canteens_and_admin():
 
     mock_db.__getitem__.side_effect = get_collection
 
+    monkeypatch.setenv("SEED_ADMIN_PASSWORD", "test-seed-password-123")
     await seed_canteens_and_admin(mock_db)
 
     # 1. Admin inserted

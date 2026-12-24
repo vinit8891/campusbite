@@ -71,7 +71,7 @@ export default function ContactPage() {
               </div>
               <div>
                 <span className="font-semibold text-stone-900 block">Official Support Email:</span>
-                <a href="mailto:campusbites.co.in@gmail.com" className="text-orange-600 font-medium hover:underline">campusbites.co.in@gmail.com</a>
+                <a href="mailto:support@campusbites.co.in" className="text-orange-600 font-medium hover:underline">support@campusbites.co.in</a>
               </div>
               <div>
                 <span className="font-semibold text-stone-900 block">Official Instagram:</span>
@@ -100,10 +100,10 @@ export default function ContactPage() {
               </p>
               <div className="mt-4 space-y-1.5">
                 <a
-                  href="mailto:campusbites.co.in@gmail.com"
+                  href="mailto:support@campusbites.co.in"
                   className="block text-xs font-bold text-orange-600 hover:text-orange-700 break-all"
                 >
-                  campusbites.co.in@gmail.com
+                  support@campusbites.co.in
                 </a>
                 <a
                   href="tel:9404125117"

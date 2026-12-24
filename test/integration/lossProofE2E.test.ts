@@ -15,7 +15,7 @@ import {
   recordDeliveredOrderCash,
   getRiderCashReconciliation,
   canClaimOrders,
-  remitRiderDues,
+  submitRunnerRemittance,
   MAX_UNREMITTED_CASH_LIMIT,
 } from "@/services/deliveryPartnerService";
 
@@ -108,7 +108,7 @@ describe("End-to-End Financial & Operational Smoke Test Suite (Frontend)", () =>
       expect(claimStatus.isLocked).toBe(false);
     });
 
-    it("asserts completing multiple orders via PHYSICAL_CASH accumulates CIH until reaching ₹500, which sets is_locked: true and blocks order claiming", () => {
+    it("asserts completing multiple orders via PHYSICAL_CASH accumulates CIH until reaching ₹500, which sets is_locked: true and blocks order claiming", async () => {
       // Deliver 5 orders of ₹120.90 in cash
       // Cash collected: 5 * 120.90 = 604.50
       // Wages earned: 5 * 20.00 = 100.00
@@ -141,11 +141,11 @@ describe("End-to-End Financial & Operational Smoke Test Suite (Frontend)", () =>
       expect(claimCheck.isLocked).toBe(true);
       expect(claimCheck.excess_amount).toBe(4.5);
 
-      // Remit dues to unlock courier
-      const updatedRecon = remitRiderDues(TEST_COURIER_PHONE, 504.5);
-      expect(updatedRecon.net_cash_due).toBe(0.0);
-      expect(updatedRecon.isLocked).toBe(false);
-      expect(canClaimOrders(TEST_COURIER_PHONE).canClaim).toBe(true);
+      // Submit remittance with UTR — remains pending Admin verification (no client self-unlock)
+      localStorage.setItem("deliveryToken", "test-rider-jwt");
+      const remitRes = await submitRunnerRemittance(504.5, "UTR504500123", TEST_COURIER_PHONE);
+      expect(remitRes.status).toBe("PENDING_VERIFICATION");
+      expect(canClaimOrders(TEST_COURIER_PHONE).isLocked).toBe(true);
     });
   });
 

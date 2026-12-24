@@ -74,7 +74,7 @@ export default function RestaurantDashboardLayout({
       void getRestaurantByEmail(email)
         .then((rest) => {
           if (!rest) return;
-          const id = rest._id || rest.id || "";
+          const id = rest._id || "";
           if (id) setRestaurantId(String(id));
           if (typeof rest.is_accepting_orders === "boolean") {
             setIsStoreOpen(rest.is_accepting_orders);
@@ -127,7 +127,7 @@ export default function RestaurantDashboardLayout({
       if (email) {
         try {
           const rest = await getRestaurantByEmail(email);
-          targetId = String(rest?._id || rest?.id || "");
+          targetId = String(rest?._id || "");
           if (targetId) setRestaurantId(targetId);
         } catch {
           // handled below

@@ -6,7 +6,7 @@ import DeliveryOrdersPage from "@/app/delivery/dashboard/orders/page";
 import { AUTH_STORAGE_KEYS, getDeliveryPartnerSession, getTokenForRole } from "@/lib/authTokens";
 import { API_URL } from "@/services/apiConfig";
 import { ROUTES } from "@/lib/routes";
-import { DeliveryAgreementModal } from "@/components/delivery/DeliveryAgreementModal";
+import { RunnerAgreementModal } from "@/components/delivery/RunnerAgreementModal";
 
 export { CourierOrders } from "@/components/delivery/CourierOrders";
 export { ActiveRuns } from "@/components/delivery/ActiveRuns";
@@ -29,7 +29,7 @@ export default function ProtectedDeliveryOrdersRoute() {
     setAuthorized(true);
 
     const partner = getDeliveryPartnerSession();
-    const id = partner?.id || partner?._id || partner?.phone || partner?.email || "";
+    const id = partner?.id || partner?.phone || partner?.email || "";
     setRunnerId(id);
     setRunnerName(partner?.name || "");
     setRunnerPhone(partner?.phone || "");
@@ -80,10 +80,10 @@ export default function ProtectedDeliveryOrdersRoute() {
       <div className={showModal ? "filter blur-md pointer-events-none select-none" : ""}>
         <DeliveryOrdersPage />
       </div>
-      <DeliveryAgreementModal
+      <RunnerAgreementModal
         isOpen={showModal}
         runnerId={runnerId}
-        runnerName={runnerName}
+        initialFullName={runnerName}
         initialPhone={runnerPhone}
         onSuccess={() => setAgreementSigned(true)}
       />

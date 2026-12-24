@@ -68,7 +68,7 @@ export function Navbar() {
                 className="h-9 sm:h-10 md:h-11 w-auto object-contain"
                 priority
               />
-              <span className="text-lg sm:text-xl md:text-2xl font-bold font-serif tracking-tight text-neutral-900 group-hover:text-orange-600 transition-colors">
+              <span className="text-lg sm:text-xl md:text-2xl font-bold font-sans tracking-tight text-neutral-900 group-hover:text-orange-600 transition-colors">
                 Campus<span className="text-orange-600">Bite</span>
               </span>
             </Link>

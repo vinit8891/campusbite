@@ -31,7 +31,7 @@ export function TrackOrderLocationsGrid({
           (restaurant as { name?: string })?.name ||
           restaurantName ||
           location.restaurant_name ||
-          "Campus Canteen";
+          "Partner Restaurant";
         const restAddress =
           (restaurant as { address?: string })?.address ||
           (restaurant as { stall_location?: string })?.stall_location ||

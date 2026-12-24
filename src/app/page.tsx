@@ -30,7 +30,7 @@ export default function Home() {
                   ₹15 Batch Drop to Hostels
                 </p>
                 <p className="text-[11px] text-orange-100 font-medium">
-                  Next batch leaving in 12 mins • Delivered straight to your lobby
+                  Grouped campus hostel drops • Delivered straight to your lobby
                 </p>
               </div>
             </div>

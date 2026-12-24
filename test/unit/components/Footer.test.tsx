@@ -69,7 +69,7 @@ describe("Footer Component", () => {
     );
     expect(screen.getByRole("link", { name: /email help desk/i })).toHaveAttribute(
       "href",
-      "mailto:campusbites.co.in@gmail.com"
+      "mailto:support@campusbites.co.in"
     );
     expect(screen.getByRole("link", { name: /terms of service/i })).toHaveAttribute(
       "href",

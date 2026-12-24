@@ -9,7 +9,7 @@ export interface RestaurantCardProps {
 
 export function RestaurantCard({ order, className = "" }: RestaurantCardProps) {
   const restaurant = order?.restaurant_info || order?.restaurant || {};
-  const restName = restaurant?.name || order?.restaurant_name || "Campus Canteen";
+  const restName = restaurant?.name || order?.restaurant_name || "Partner Restaurant";
   const restAddress =
     restaurant?.address ||
     (restaurant as { stall_location?: string })?.stall_location ||

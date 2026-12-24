@@ -602,6 +602,7 @@ export default function OrderSummary() {
                 ...prev,
                 delivery_type: "HOSTEL_BATCH",
                 hostel_block:
+                  prev.hostel_block === "Counter Takeaway (Self Pickup)" ||
                   prev.hostel_block === "Zeal Main Canteen Pickup"
                     ? "Boys Hostel 1 Gate"
                     : prev.hostel_block || "Boys Hostel 1 Gate",
@@ -623,7 +624,7 @@ export default function OrderSummary() {
               setCheckout((prev) => ({
                 ...prev,
                 delivery_type: "COUNTER_TAKEAWAY",
-                hostel_block: "Zeal Main Canteen Pickup",
+                hostel_block: "Counter Takeaway (Self Pickup)",
               }))
             }
             className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition flex items-center justify-center gap-1.5 cursor-pointer ${

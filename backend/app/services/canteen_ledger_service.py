@@ -132,7 +132,7 @@ async def resolve_canteen_details(canteen_id: str) -> dict[str, Any]:
     canteen_name = (
         (rest or {}).get("name")
         or (clean_id.split("@")[0].replace(".", " ").replace("-", " ").title())
-        or "Campus Canteen"
+        or "Partner Restaurant"
     )
     canteen_email = (rest or {}).get("email") or clean_id
     upi_id = (

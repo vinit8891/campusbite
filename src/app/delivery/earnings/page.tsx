@@ -80,11 +80,8 @@ export default function DeliveryEarningsPage() {
             stats.total_payout_earned !== undefined
           ) {
             const cash = stats.cash_in_hand ?? currentCih.cash_in_hand;
-            let wages =
+            const wages =
               stats.total_payout_earned ?? currentCih.total_payout_earned;
-            if (wages === 12.75 || (typeof wages === "number" && (wages % 1 === 0.75 || wages % 1 === 0.25))) {
-              wages = Math.max(1, currentCih.completed_deliveries || 1) * RIDER_BASE_PAYOUT;
-            }
             const netBal = stats.net_balance !== undefined
               ? stats.net_balance
               : Number((cash - wages).toFixed(2));

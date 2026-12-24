@@ -288,10 +288,10 @@ export default function CourierOnboardingWizard() {
         return next;
       });
       toast.success("Document uploaded successfully!");
-    } catch {
-      const mockUrl = `/uploads/kyc/${Date.now()}_${file.name.replace(/\s+/g, "_")}`;
-      setFormData((prev) => ({ ...prev, id_proof_doc_url: mockUrl }));
-      toast.info("Document saved (preview mode).");
+    } catch (err: any) {
+      const msg = err?.message || "Failed to upload document. Please retry with a JPG, PNG, or PDF under 5 MB.";
+      setErrors((prev) => ({ ...prev, id_proof_doc_url: msg }));
+      toast.error(msg);
     } finally {
       setUploadingDoc(false);
     }

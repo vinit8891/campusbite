@@ -5,7 +5,7 @@ import {
   getRiderCashReconciliation,
   canClaimOrders,
   recordDeliveredOrderCash,
-  remitRiderDues,
+  submitRunnerRemittance,
   MAX_UNREMITTED_CASH_LIMIT,
   RIDER_BASE_PAYOUT,
   RIDER_BATCH_ADDON_PAYOUT,
@@ -174,33 +174,25 @@ describe("deliveryPartnerService rider earnings and CIH calculations", () => {
     });
   });
 
-  describe("remitRiderDues", () => {
-    it("deducts remittance from dues and updates cash_in_hand", () => {
+  describe("submitRunnerRemittance", () => {
+    it("submits PENDING_VERIFICATION remittance with UTR without self-clearing CIH locally", async () => {
       const phone = "9876543210";
+      localStorage.setItem("deliveryToken", "test-rider-jwt");
 
-      // 1. Deliver 2 COD orders of ₹140 each (total ₹280 cash, ₹40 wages -> ₹240 dues)
       recordDeliveredOrderCash({ total: 140, payment_method: "COD" }, phone);
       const afterTwo = recordDeliveredOrderCash(
         { total: 140, payment_method: "COD" },
         phone
       );
-      expect(afterTwo.cash_in_hand).toBe(280);
-      expect(afterTwo.total_payout_earned).toBe(40);
       expect(afterTwo.net_cash_due).toBe(240);
 
-      // 2. Remit ₹100
-      const afterRemit = remitRiderDues(phone, 100);
-      expect(afterRemit.cash_in_hand).toBe(180);
-      expect(afterRemit.total_remitted).toBe(100);
-      // net_cash_due = Math.max(0, 280 - 40 - 100) = 140
-      expect(afterRemit.net_cash_due).toBe(140);
+      const res = await submitRunnerRemittance(240, "UTR123456789", phone);
+      expect(res.status).toBe("PENDING_VERIFICATION");
+      expect(res.utr_number).toBe("UTR123456789");
+      expect(res.amount).toBe(240);
 
-      // 3. Remit remaining ₹140
-      const cleared = remitRiderDues(phone, 140);
-      expect(cleared.cash_in_hand).toBe(40);
-      expect(cleared.total_remitted).toBe(240);
-      // net_cash_due = Math.max(0, 280 - 40 - 240) = 0
-      expect(cleared.net_cash_due).toBe(0);
+      // Client CIH must remain unchanged until Admin approves
+      expect(getRiderCashReconciliation(phone).net_cash_due).toBe(240);
     });
   });
 
@@ -279,7 +271,7 @@ describe("deliveryPartnerService rider earnings and CIH calculations", () => {
       expect(recon.excess_amount).toBe(80.0);
     });
 
-    it("restores active claim permissions upon partial remittance reducing dues below ₹500", () => {
+    it("keeps rider locked while partial remittance stays PENDING_VERIFICATION until Admin approves", async () => {
       const phone = "9444555666";
 
       // Directly set up a locked state with ₹500 dues
@@ -298,17 +290,12 @@ describe("deliveryPartnerService rider earnings and CIH calculations", () => {
       expect(lockedRecon.isLocked).toBe(true);
       expect(canClaimOrders(phone).allowed).toBe(false);
 
-      // Rider remits partial amount ₹100 via UPI (UTR ref)
-      const afterPartialRemit = remitRiderDues(phone, 100, "UTR123456789");
-      expect(afterPartialRemit.net_cash_due).toBe(400.0);
-      expect(afterPartialRemit.isLocked).toBe(false);
-      expect(afterPartialRemit.is_locked).toBe(false);
-      expect(afterPartialRemit.excess_amount).toBe(0);
-
-      // Verify active claim permissions are immediately restored
-      const restoredCheck = canClaimOrders(phone);
-      expect(restoredCheck.allowed).toBe(true);
-      expect(restoredCheck.reason).toBeUndefined();
+      // Rider submits partial remittance ₹100 via UPI (stays PENDING_VERIFICATION until Admin approves)
+      localStorage.setItem("deliveryToken", "test-rider-jwt");
+      const remitRes = await submitRunnerRemittance(100, "UTR123456789", phone);
+      expect(remitRes.status).toBe("PENDING_VERIFICATION");
+      expect(remitRes.utr_number).toBe("UTR123456789");
+      expect(getRiderCashReconciliation(phone).isLocked).toBe(true);
     });
   });
 

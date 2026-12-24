@@ -331,30 +331,6 @@ export default function ProfilePage() {
 
               <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
                 <div className="flex items-center gap-3">
-                  <div className="rounded-xl bg-red-50 p-2.5 text-red-500">
-                    <Heart className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase text-gray-400">Favorites</p>
-                    <p className="text-2xl font-black text-gray-900">4</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-                <div className="flex items-center gap-3">
-                  <div className="rounded-xl bg-amber-50 p-2.5 text-amber-500">
-                    <Star className="h-5 w-5" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase text-gray-400">Reviews</p>
-                    <p className="text-2xl font-black text-gray-900">2</p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-                <div className="flex items-center gap-3">
                   <div className="rounded-xl bg-emerald-50 p-2.5 text-emerald-600">
                     <Shield className="h-5 w-5" />
                   </div>
@@ -594,7 +570,7 @@ export default function ProfilePage() {
                   <ExternalLink className="h-3.5 w-3.5 text-gray-400" />
                 </a>
                 <a
-                  href="mailto:support@campusbite.in"
+                  href="mailto:support@campusbites.co.in"
                   className="flex items-center justify-between rounded-xl border border-gray-100 p-3.5 text-xs font-semibold text-gray-700 hover:border-orange-300 hover:bg-orange-50/50"
                 >
                   <span>Campus Support Desk</span>

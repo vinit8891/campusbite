@@ -93,7 +93,7 @@ export function RunnerOrderCard({
     "";
 
   const canteenName = formatRestaurantName(
-    order.restaurant_name || order.restaurant_email || "Campus Canteen"
+    order.restaurant_name || order.restaurant_email || "Partner Restaurant"
   );
   const canteenAddress =
     order.restaurant_address ||

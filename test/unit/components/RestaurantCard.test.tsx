@@ -8,14 +8,14 @@ describe("RestaurantCard", () => {
   it("renders with default values when order has no restaurant snapshot", () => {
     render(<RestaurantCard order={null} />);
 
-    expect(screen.getByText("Campus Canteen")).toBeInTheDocument();
+    expect(screen.getByText("Partner Restaurant")).toBeInTheDocument();
     expect(screen.getByText("Zeal College Campus, Narhe")).toBeInTheDocument();
     expect(screen.getByText("📍 Open Location in Maps")).toBeInTheDocument();
 
     const mapLink = screen.getByRole("link", { name: /open location in maps/i });
     expect(mapLink).toHaveAttribute(
       "href",
-      "https://www.google.com/maps/search/?api=1&query=18.4485,73.8242"
+      "https://www.google.com/maps/search/?api=1&query=18.4485,73.8267"
     );
   });
 

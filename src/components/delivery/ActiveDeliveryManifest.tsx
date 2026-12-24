@@ -316,7 +316,7 @@ export function ActiveDeliveryManifest({
 
   const wageLabel = isFirstBatchOrder ? 'Base guaranteed run fee' : 'Batch add-on drop (+₹14)';
   const orderTotalAmount = effectiveOrder.total_amount ?? effectiveOrder.total ?? 0;
-  const pickupPointName = canteenName || effectiveOrder.restaurant_name || effectiveOrder.restaurant?.name || "Campus Canteen";
+  const pickupPointName = canteenName || effectiveOrder.restaurant_name || effectiveOrder.restaurant?.name || "Partner Restaurant";
   const pickupPointAddress = effectiveOrder.restaurant_address || effectiveOrder.restaurant?.address || "Zeal College Campus";
   const deliveryDropAddress = effectiveOrder.delivery_location?.building || effectiveOrder.delivery_address || "Hostel Campus";
   const deliveryRoom = effectiveOrder.delivery_location?.room;

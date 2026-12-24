@@ -24,8 +24,7 @@ const FALLBACK_DISH_IMAGE =
   "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=400&auto=format&fit=crop&q=80";
 
 function cleanDishName(name: string): string {
-  if (!name) return "Campus Dish";
-  return name.replace(/\bVed Pizza\b/gi, "Veg Pizza");
+  return name || "Campus Dish";
 }
 
 function getRealisticDishImage(name: string, currentImage?: string): string {

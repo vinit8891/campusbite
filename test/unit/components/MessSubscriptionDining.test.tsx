@@ -204,7 +204,7 @@ describe("Mess Subscription Dining & Digital Meal Pass", () => {
       });
     });
 
-    it("switches to camera QR scanner mode and allows simulated scan", async () => {
+    it("switches to camera QR scanner mode and shows honest manual-entry notice", async () => {
       const user = userEvent.setup();
       render(<MessCounterScanner restaurantEmail="northmess@campus.edu" />);
 
@@ -212,14 +212,10 @@ describe("Mess Subscription Dining & Digital Meal Pass", () => {
       await user.click(qrTab);
 
       expect(screen.getByText(/Align Student QR Here/i)).toBeInTheDocument();
-      expect(screen.getByText(/Scanner Simulation \/ Quick Tokens:/i)).toBeInTheDocument();
-
-      const simulateBtn = screen.getByRole("button", { name: /scan #4821/i });
-      await user.click(simulateBtn);
-
-      await waitFor(() => {
-        expect(screen.getByTestId("redemption-success-banner")).toBeInTheDocument();
-      });
+      expect(
+        screen.getByText(/Manual code entry — live camera QR coming soon/i)
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /scan #4821/i })).not.toBeInTheDocument();
     });
   });
 });

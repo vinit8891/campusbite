@@ -100,6 +100,7 @@ describe("Phase 2 Regression Suite", () => {
         deliveryService.acceptDelivery("ord-lock-1", {
           name: "Runner",
           phone: "9998887776",
+          vehicle: "Bike",
         })
       ).rejects.toThrow(/500/);
     });

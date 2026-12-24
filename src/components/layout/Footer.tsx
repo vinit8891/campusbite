@@ -87,7 +87,7 @@ export default function Footer() {
             <h4 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">Support</h4>
             <ul className="mt-2 space-y-1.5 text-xs">
               <li><Link className="hover:text-orange-400 transition-colors" href="/contact">Contact Us</Link></li>
-              <li><a href="mailto:campusbites.co.in@gmail.com" className="hover:text-orange-400 transition-colors">Email Help Desk</a></li>
+              <li><a href="mailto:support@campusbites.co.in" className="hover:text-orange-400 transition-colors">Email Help Desk</a></li>
               <li><Link className="hover:text-orange-400 transition-colors" href="/terms">Terms of Service</Link></li>
               <li><Link className="hover:text-orange-400 transition-colors" href="/privacy">Privacy Policy</Link></li>
               <li><Link className="hover:text-orange-400 transition-colors" href="/refund-policy">Refund Policy</Link></li>
@@ -111,9 +111,9 @@ export default function Footer() {
                 </a>
               </li>
               <li>
-                <a href="mailto:campusbites.co.in@gmail.com" className="hover:text-orange-400 transition-colors flex items-center gap-1.5" title="campusbites.co.in@gmail.com">
+                <a href="mailto:support@campusbites.co.in" className="hover:text-orange-400 transition-colors flex items-center gap-1.5" title="support@campusbites.co.in">
                   <Mail className="h-3 w-3 text-amber-400 shrink-0" />
-                  <span className="truncate">campusbites.co.in@gmail.com</span>
+                  <span className="truncate">support@campusbites.co.in</span>
                 </a>
               </li>
               <li>

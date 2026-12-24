@@ -20,121 +20,6 @@ export interface CampusMenuItem extends BackendMenuItem {
   is_veg?: boolean;
 }
 
-const CANONICAL_FALLBACK_DISHES: CampusMenuItem[] = [
-  {
-    id: "dish-1",
-    _id: "dish-1",
-    name: "Special Veg Thali",
-    price: 90,
-    category: "Lunch",
-    description: "2 Chapatis, Dal Tadka, Paneer Sabji, Jeera Rice, Pickle & Papad.",
-    image: "https://images.unsplash.com/photo-1613292443284-8d10ef9383fe?auto=format&fit=crop&w=600&q=80",
-    restaurant_name: "Zeal Central Canteen",
-    restaurant_slug: "zeal-central-canteen",
-    restaurant_email: "central.canteen@zeal.edu.in",
-    is_veg: true,
-    available: true,
-  },
-  {
-    id: "dish-2",
-    _id: "dish-2",
-    name: "Misal Pav",
-    price: 50,
-    category: "Snacks",
-    description: "Spicy sprouted moth bean curry topped with farsan, onions, lemon, and 2 butter pavs.",
-    image: "https://images.unsplash.com/photo-1606491956689-2ea866880c84?auto=format&fit=crop&w=600&q=80",
-    restaurant_name: "Pragati Kitchen",
-    restaurant_slug: "pragati-kitchen",
-    restaurant_email: "pragati.kitchen@zeal.edu.in",
-    is_veg: true,
-    available: true,
-  },
-  {
-    id: "dish-3",
-    _id: "dish-3",
-    name: "Cold Coffee with Ice Cream",
-    price: 35,
-    category: "Beverages",
-    description: "Chilled thick blended coffee topped with a creamy vanilla ice cream scoop.",
-    image: "https://images.unsplash.com/photo-1517701604599-bb29b565090c?auto=format&fit=crop&w=600&q=80",
-    restaurant_name: "Zeal Central Canteen",
-    restaurant_slug: "zeal-central-canteen",
-    restaurant_email: "central.canteen@zeal.edu.in",
-    is_veg: true,
-    available: true,
-  },
-  {
-    id: "dish-4",
-    _id: "dish-4",
-    name: "Paneer Roll",
-    price: 70,
-    category: "Snacks",
-    description: "Marinated spiced cottage cheese chunks wrapped in a crisp flaky paratha with mint mayo.",
-    image: "https://images.unsplash.com/photo-1626777552726-4a6b54c97e46?auto=format&fit=crop&w=600&q=80",
-    restaurant_name: "Pizza Palace",
-    restaurant_slug: "pizza-palace",
-    restaurant_email: "pizza.palace@zeal.edu.in",
-    is_veg: true,
-    available: true,
-  },
-  {
-    id: "dish-5",
-    _id: "dish-5",
-    name: "Masala Dosa",
-    price: 55,
-    category: "Snacks",
-    description: "Crispy golden fermented crepe stuffed with spiced aloo masala, coconut chutney & sambar.",
-    image: "https://images.unsplash.com/photo-1589301760014-d929f3979dbc?auto=format&fit=crop&w=600&q=80",
-    restaurant_name: "Zeal Main Canteen",
-    restaurant_slug: "zeal-main-canteen",
-    restaurant_email: "main.canteen@zeal.edu.in",
-    is_veg: true,
-    available: true,
-  },
-  {
-    id: "dish-6",
-    _id: "dish-6",
-    name: "Egg Bhurji Pav",
-    price: 60,
-    category: "Egg",
-    description: "Scrambled spiced 2-egg bhurji with chopped onions, green chillies & 2 toasted pavs.",
-    image: "https://images.unsplash.com/photo-1525351484163-7529414344d8?auto=format&fit=crop&w=600&q=80",
-    restaurant_name: "Zeal Main Canteen",
-    restaurant_slug: "zeal-main-canteen",
-    restaurant_email: "main.canteen@zeal.edu.in",
-    is_veg: false,
-    available: true,
-  },
-  {
-    id: "dish-7",
-    _id: "dish-7",
-    name: "Pav Bhaji",
-    price: 60,
-    category: "Snacks",
-    description: "Rich buttery mashed vegetable bhaji served with two butter toasted pavs & onion relish.",
-    image: "https://images.unsplash.com/photo-1606491956689-2ea866880c84?auto=format&fit=crop&w=600&q=80",
-    restaurant_name: "Zeal Central Canteen",
-    restaurant_slug: "zeal-central-canteen",
-    restaurant_email: "central.canteen@zeal.edu.in",
-    is_veg: true,
-    available: true,
-  },
-  {
-    id: "dish-8",
-    _id: "dish-8",
-    name: "Special Masala Chai",
-    price: 15,
-    category: "Beverages",
-    description: "Steaming hot ginger-cardamom brewed Assam milk tea.",
-    image: "https://images.unsplash.com/photo-1544787219-7f47ccb76574?auto=format&fit=crop&w=600&q=80",
-    restaurant_name: "Zeal Central Canteen",
-    restaurant_slug: "zeal-central-canteen",
-    restaurant_email: "central.canteen@zeal.edu.in",
-    is_veg: true,
-    available: true,
-  },
-];
-
 const FILTER_TAGS = [
   "All",
   "Veg",
@@ -151,7 +36,8 @@ function MenuBrowser() {
 
   const [searchQuery, setSearchQuery] = useState(initialQ);
   const [selectedTag, setSelectedTag] = useState("All");
-  const [menuItems, setMenuItems] = useState<CampusMenuItem[]>(CANONICAL_FALLBACK_DISHES);
+  const [menuItems, setMenuItems] = useState<CampusMenuItem[]>([]);
+  const [loadError, setLoadError] = useState<string>("");
   const [loading, setLoading] = useState(true);
 
   const { cart, addToCart, increaseQuantity, decreaseQuantity } = useCart();
@@ -191,14 +77,16 @@ function MenuBrowser() {
           }
         }
 
-        if (collected.length > 0) {
-          setMenuItems(collected);
-        } else {
-          setMenuItems(CANONICAL_FALLBACK_DISHES);
-        }
-      } catch {
+        setMenuItems(collected);
+        setLoadError("");
+      } catch (err) {
         if (!cancelled) {
-          setMenuItems(CANONICAL_FALLBACK_DISHES);
+          setMenuItems([]);
+          setLoadError(
+            err instanceof Error
+              ? err.message
+              : "Unable to load menu right now. Please try again."
+          );
         }
       } finally {
         if (!cancelled) {
@@ -213,10 +101,7 @@ function MenuBrowser() {
     };
   }, []);
 
-  // Filter items across:
-  // 1. Dish name (e.g. "Misal Pav", "Cold Coffee", "Paneer Roll")
-  // 2. Food category / tags ("Snacks", "Lunch", "Beverages", "Veg", "Egg")
-  // 3. Canteen / Outlet name ("Zeal Main Canteen", "Pizza Palace")
+  // Filter items across dish name, food category/tags, and restaurant name
   const filteredDishes = useMemo(() => {
     const q = searchQuery.toLowerCase().trim();
 
@@ -342,14 +227,23 @@ function MenuBrowser() {
           DISHES GRID
       ========================================================== */}
       <div className="max-w-4xl mx-auto px-4 mt-3">
-        {filteredDishes.length === 0 ? (
+        {loadError ? (
+          <div className="rounded-3xl border border-rose-200 bg-white p-10 text-center shadow-2xs my-6">
+            <h3 className="text-base font-bold text-stone-900">Unable to load menu</h3>
+            <p className="mt-1 text-xs text-rose-600">{loadError}</p>
+          </div>
+        ) : filteredDishes.length === 0 ? (
           <div className="rounded-3xl border border-stone-200 bg-white p-10 text-center shadow-2xs my-6">
             <div className="text-4xl mb-3">🔍</div>
             <h3 className="text-base font-bold text-stone-900">
-              No dishes found matching &quot;{searchQuery}&quot;
+              {searchQuery
+                ? `No dishes found matching "${searchQuery}"`
+                : "No live menu items available right now"}
             </h3>
             <p className="mt-1 text-xs text-stone-500">
-              Try searching for &quot;Misal Pav&quot;, &quot;Cold Coffee&quot;, &quot;Snacks&quot;, or &quot;Zeal Main Canteen&quot;.
+              {searchQuery
+                ? 'Try searching for "Misal Pav", "Cold Coffee", or "Snacks".'
+                : "Check back shortly as partner kitchens publish today's dishes."}
             </p>
             <button
               type="button"

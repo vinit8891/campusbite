@@ -1236,7 +1236,7 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
                 rest_doc = await database["restaurants"].find_one({"email": order["restaurant_email"]})
             if rest_doc:
                 restaurant_data = {
-                    "name": rest_doc.get("name") or rest_doc.get("business_name", "Campus Canteen"),
+                    "name": rest_doc.get("name") or rest_doc.get("business_name", "Partner Restaurant"),
                     "address": rest_doc.get("address") or rest_doc.get("stall_location", "Zeal Campus Grounds"),
                     "stall_location": rest_doc.get("stall_location"),
                     "phone": rest_doc.get("phone") or rest_doc.get("mobile"),
@@ -1251,7 +1251,7 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
             rest_doc = await database["restaurants"].find_one({"email": order["restaurant_email"]})
             if rest_doc:
                 restaurant_data = {
-                    "name": rest_doc.get("name") or rest_doc.get("business_name", "Campus Canteen"),
+                    "name": rest_doc.get("name") or rest_doc.get("business_name", "Partner Restaurant"),
                     "address": rest_doc.get("address") or rest_doc.get("stall_location", "Zeal Campus Grounds"),
                     "stall_location": rest_doc.get("stall_location"),
                     "phone": rest_doc.get("phone") or rest_doc.get("mobile"),
@@ -1263,7 +1263,7 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
 
     if not restaurant_data:
         restaurant_data = {
-            "name": order.get("restaurant_name", "Campus Canteen"),
+            "name": order.get("restaurant_name", "Partner Restaurant"),
             "address": order.get("restaurant_address") or order.get("stall_location", "Zeal Campus Grounds"),
             "stall_location": order.get("stall_location"),
             "phone": order.get("restaurant_phone"),
@@ -1310,7 +1310,7 @@ async def get_location(
         "customer_longitude": order.get("longitude"),
         "restaurant_latitude": rest_data.get("latitude") if rest_data.get("latitude") is not None else order.get("restaurant_latitude"),
         "restaurant_longitude": rest_data.get("longitude") if rest_data.get("longitude") is not None else order.get("restaurant_longitude"),
-        "restaurant_name": rest_data.get("name") or order.get("restaurant_name", "Campus Canteen"),
+        "restaurant_name": rest_data.get("name") or order.get("restaurant_name", "Partner Restaurant"),
         "restaurant_address": rest_data.get("address"),
         "restaurant_phone": rest_data.get("phone"),
         "restaurant": rest_data,
@@ -1684,7 +1684,7 @@ async def fetch_order(
 
     order["restaurant"] = restaurant_data
     order["restaurant_info"] = restaurant_data
-    order["restaurant_name"] = restaurant_data.get("name", order.get("restaurant_name", "Campus Canteen"))
+    order["restaurant_name"] = restaurant_data.get("name", order.get("restaurant_name", "Partner Restaurant"))
     if order.get("restaurant_latitude") is None:
         order["restaurant_latitude"] = restaurant_data.get("latitude")
     if order.get("restaurant_longitude") is None:

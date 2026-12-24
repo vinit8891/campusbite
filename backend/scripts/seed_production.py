@@ -345,14 +345,19 @@ async def seed_canteens_and_admin(db) -> None:
     now_utc = datetime.now(timezone.utc)
 
     # 1. Master Admin Setup
+    seed_admin_password = os.getenv("SEED_ADMIN_PASSWORD") or ""
     admin_col = db["users"]
     admin_doc = await admin_col.find_one({"email": "admin@campusbite.com"})
     if not admin_doc:
+        if len(seed_admin_password) < 12:
+            raise RuntimeError(
+                "SEED_ADMIN_PASSWORD must be set in the environment and at least 12 characters long."
+            )
         await admin_col.insert_one({
             "full_name": "Zeal Campus Admin",
             "name": "Zeal Campus Admin",
             "email": "admin@campusbite.com",
-            "password_hash": get_password_hash("Admin@CampusBite2026!"),
+            "password_hash": get_password_hash(seed_admin_password),
             "role": "admin",
             "phone": "9800000001",
             "is_active": True,
@@ -361,6 +366,7 @@ async def seed_canteens_and_admin(db) -> None:
         })
         print("  ✓ Created master admin account (admin@campusbite.com)")
     else:
+        # Never silently overwrite an existing admin password
         await admin_col.update_one(
             {"_id": admin_doc["_id"]},
             {
@@ -371,7 +377,7 @@ async def seed_canteens_and_admin(db) -> None:
                 }
             },
         )
-        print("  ✓ Ensured master admin role (admin@campusbite.com)")
+        print("  ✓ Ensured master admin role (password unchanged)")
 
     # 2. Campus Eateries & Initial Menus
     rest_col = db["restaurants"]
@@ -486,12 +492,25 @@ def main():
         action="store_true",
         help="Purge all transactional data and re-seed production campus eateries.",
     )
+    parser.add_argument(
+        "--allow-production-seed",
+        action="store_true",
+        help="Explicit opt-in required to run when ENVIRONMENT is production/prod.",
+    )
 
     args = parser.parse_args()
 
     if not (args.purge_only or args.seed_canteens or args.full_reset):
         parser.print_help()
         sys.exit(1)
+
+    env_name = (os.getenv("ENVIRONMENT") or "development").strip().lower()
+    if env_name in {"production", "prod"} and not args.allow_production_seed:
+        print(
+            "Refusing to run seed_production.py when ENVIRONMENT is production/prod. "
+            "Pass --allow-production-seed explicitly if this is intentional."
+        )
+        sys.exit(2)
 
     asyncio.run(run_seeder(
         purge_only=args.purge_only,

@@ -425,23 +425,14 @@ export function MessCounterScanner({
                 </div>
               </div>
 
-              {/* Quick Simulator Buttons for Web Testing */}
-              <div className="rounded-2xl border border-stone-200 bg-stone-50 p-4 space-y-2 text-left">
-                <span className="text-xs font-bold text-stone-700 block">
-                  🧪 Scanner Simulation / Quick Tokens:
+              {/* Honest status instead of fake quick-scan demo buttons */}
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-1 text-left">
+                <span className="text-xs font-bold text-amber-900 block">
+                  Manual code entry — live camera QR coming soon
                 </span>
-                <div className="flex flex-wrap gap-2">
-                  {["#4821", "#7310", "#9924", "9876543210"].map((simToken) => (
-                    <button
-                      key={simToken}
-                      type="button"
-                      onClick={() => handleRedeem(simToken)}
-                      className="py-1.5 px-3 rounded-xl bg-white border border-stone-300 text-xs font-mono font-bold text-stone-800 hover:border-orange-500 hover:text-orange-600 transition-colors cursor-pointer"
-                    >
-                      Scan {simToken}
-                    </button>
-                  ))}
-                </div>
+                <p className="text-[11px] text-amber-800/80">
+                  Switch to Manual Entry above to type the student&apos;s meal pass code or registered phone number.
+                </p>
               </div>
             </div>
           )}

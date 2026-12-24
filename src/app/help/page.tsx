@@ -46,10 +46,10 @@ export default function HelpPage() {
             <p className="text-xs text-zinc-500 mb-3">For order issues, partner onboarding &amp; refund queries.</p>
             <div className="space-y-1">
               <a
-                href="mailto:campusbites.co.in@gmail.com"
+                href="mailto:support@campusbites.co.in"
                 className="text-xs font-bold text-orange-600 hover:text-orange-700 underline block break-all"
               >
-                campusbites.co.in@gmail.com
+                support@campusbites.co.in
               </a>
               <a
                 href="https://instagram.com/campusbites.co.in"
@@ -118,7 +118,7 @@ export default function HelpPage() {
           <div>
             <h3 className="font-semibold text-zinc-900">What if a canteen item is missing or incorrect?</h3>
             <p className="text-xs text-zinc-500 mt-0.5">
-              Contact us immediately at <a href="mailto:campusbites.co.in@gmail.com" className="text-orange-600 underline">campusbites.co.in@gmail.com</a> or WhatsApp <a href="https://wa.me/919024197988" className="text-emerald-700 underline font-semibold">+91 9024197988</a> with your Order ID.
+              Contact us immediately at <a href="mailto:support@campusbites.co.in" className="text-orange-600 underline">support@campusbites.co.in</a> or WhatsApp <a href="https://wa.me/919024197988" className="text-emerald-700 underline font-semibold">+91 9024197988</a> with your Order ID.
             </p>
           </div>
         </div>

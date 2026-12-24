@@ -544,7 +544,8 @@ async def test_guard_delivery_available_orders_blocks_unverified(client, courier
         "is_verified": False,
     }
 
-    with patch("app.models.delivery_partner.get_delivery_partner_by_phone", new=AsyncMock(return_value=unverified_courier)):
+    with patch("app.models.delivery_partner.get_delivery_partner_by_phone", new=AsyncMock(return_value=unverified_courier)), \
+         patch("app.routers.delivery._find_runner_document", new=AsyncMock(return_value={**unverified_courier, "agreement_signed": True})):
         resp = client.get(
             "/delivery/available",
             headers={"Authorization": f"Bearer {courier_token}"},
@@ -565,6 +566,7 @@ async def test_guard_delivery_available_orders_allows_approved(client, courier_t
     }
 
     with patch("app.models.delivery_partner.get_delivery_partner_by_phone", new=AsyncMock(return_value=approved_courier)), \
+         patch("app.routers.delivery._find_runner_document", new=AsyncMock(return_value={**approved_courier, "agreement_signed": True})), \
          patch("app.models.order.get_available_orders", new=AsyncMock(return_value={"items": [], "total": 0, "page": 1, "pages": 1})):
         resp = client.get(
             "/delivery/available",
@@ -613,6 +615,7 @@ async def test_guard_delivery_claim_order_blocks_unverified(client, courier_toke
     }
 
     with patch("app.models.delivery_partner.get_delivery_partner_by_phone", new=AsyncMock(return_value=unverified_courier)), \
+         patch("app.routers.delivery._find_runner_document", new=AsyncMock(return_value={**unverified_courier, "agreement_signed": True})), \
          patch("app.routes.order.get_delivery_partner_by_phone", new=AsyncMock(return_value=unverified_courier)):
         resp = client.post(
             "/delivery/orders/order_12345/claim",

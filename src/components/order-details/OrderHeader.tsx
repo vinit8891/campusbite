@@ -57,7 +57,7 @@ export function OrderHeader({
     (order as unknown as { restaurant?: Record<string, unknown> })?.restaurant ||
     {};
   const restaurantName =
-    (restaurant as { name?: string })?.name || order.restaurant_name || "Campus Canteen";
+    (restaurant as { name?: string })?.name || order.restaurant_name || "Partner Restaurant";
   const restaurantImage = order.restaurant_image;
   const restaurantAddress =
     (restaurant as { address?: string })?.address ||

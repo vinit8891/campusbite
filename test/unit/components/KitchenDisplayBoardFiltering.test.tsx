@@ -5,9 +5,15 @@ import { KitchenDisplayBoard } from "@/components/restaurant/KitchenDisplayBoard
 import type { Order } from "@/types";
 
 describe("KitchenDisplayBoard order filtering", () => {
+  const baseFields = {
+    restaurant_email: "kitchen@campus.edu",
+    phone: "9876543210",
+    address: "Hostel Block A",
+  };
   const mockOrders: Order[] = [
     // 1. Valid COD Pending -> Should be in New Orders
     {
+      ...baseFields,
       _id: "order-cod-new",
       customer_name: "Rahul Student",
       status: "Pending",
@@ -19,6 +25,7 @@ describe("KitchenDisplayBoard order filtering", () => {
     },
     // 2. Valid Online Paid Pending -> Should be in New Orders
     {
+      ...baseFields,
       _id: "order-online-paid-new",
       customer_name: "Pooja Online",
       status: "Pending",
@@ -30,6 +37,7 @@ describe("KitchenDisplayBoard order filtering", () => {
     },
     // 3. Unpaid Online Processing -> MUST NOT BE SHOWN
     {
+      ...baseFields,
       _id: "order-online-processing",
       customer_name: "Sneha Processing",
       status: "Pending",
@@ -41,6 +49,7 @@ describe("KitchenDisplayBoard order filtering", () => {
     },
     // 4. Online Waiting for Confirmation -> MUST NOT BE SHOWN
     {
+      ...baseFields,
       _id: "order-online-waiting",
       customer_name: "Vikram Waiting",
       status: "Pending",
@@ -52,6 +61,7 @@ describe("KitchenDisplayBoard order filtering", () => {
     },
     // 5. Completely Excluded Cancelled Order -> MUST NOT BE SHOWN
     {
+      ...baseFields,
       _id: "order-cancelled",
       customer_name: "Karan Cancelled",
       status: "Cancelled",
@@ -63,6 +73,7 @@ describe("KitchenDisplayBoard order filtering", () => {
     },
     // 6. Valid Cooking Paid Order -> Should be in In Kitchen
     {
+      ...baseFields,
       _id: "order-cooking-paid",
       customer_name: "Aman Cooking",
       status: "Preparing",
@@ -74,6 +85,7 @@ describe("KitchenDisplayBoard order filtering", () => {
     },
     // 7. Cooking Order with Unpaid Processing -> MUST NOT BE SHOWN
     {
+      ...baseFields,
       _id: "order-cooking-unpaid",
       customer_name: "Rohan Unpaid Cooking",
       status: "Preparing",
@@ -85,6 +97,7 @@ describe("KitchenDisplayBoard order filtering", () => {
     },
     // 8. Ready Order with Completed Online Payment -> Should be in Ready
     {
+      ...baseFields,
       _id: "order-ready-paid",
       customer_name: "Divya Ready",
       status: "Ready for Pickup",

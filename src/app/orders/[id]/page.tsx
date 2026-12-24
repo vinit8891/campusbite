@@ -292,12 +292,12 @@ export default function OrderTrackingAndDetailsPage() {
     order.restaurant ||
     {};
   const restaurantName =
-    (restaurant as { name?: string })?.name || order.restaurant_name || "Campus Canteen";
+    (restaurant as { name?: string })?.name || order.restaurant_name || "Partner Restaurant";
   const restaurantAddress =
     (restaurant as { address?: string })?.address ||
     (restaurant as { stall_location?: string })?.stall_location ||
     order.address?.split(",")[0]?.trim() ||
-    "Campus Canteen Counter";
+    "Partner Restaurant Counter";
   const restaurantPhone =
     (restaurant as { phone?: string })?.phone || order.restaurant_phone;
 

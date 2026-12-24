@@ -321,8 +321,7 @@ async def get_daily_canteen_settlement_summary(
     except Exception as e:
         logger.warning(f"Could not fetch distinct order restaurant emails: {e}")
 
-    if not known_emails:
-        known_emails = {"taj@campusbite.in", "canteen@campus.in"}
+    # Rely strictly on real DB restaurant/order emails (no hardcoded demo fallback)
 
     settlement_list = []
     total_gross = 0.0

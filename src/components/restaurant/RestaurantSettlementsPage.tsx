@@ -136,7 +136,12 @@ export function RestaurantSettlementsPage() {
 
   useEffect(() => {
     setIsMounted(true);
-    const email = getRestaurantOwnerEmail() || "taj@campusbite.in";
+    const email = getRestaurantOwnerEmail();
+    if (!email) {
+      setOwnerEmail("");
+      setLoading(false);
+      return;
+    }
     setOwnerEmail(email);
     void fetchSettlementData(email);
   }, [fetchSettlementData]);
@@ -194,7 +199,7 @@ export function RestaurantSettlementsPage() {
     const batchDay = isLedger ? item.settlement_batch.cycle_day : "Tue/Fri Batch";
     const scheduledDate = isLedger ? item.settlement_batch.scheduled_payout_date : "";
 
-    const canteenName = overview?.today?.restaurant_name || "Campus Canteen";
+    const canteenName = overview?.today?.restaurant_name || "Partner Restaurant";
 
     const text =
       `*CampusBite Daily EOD Statement*\n` +
@@ -220,7 +225,7 @@ export function RestaurantSettlementsPage() {
   const handleDownloadDailyInvoice = (item: CanteenDailySettlement, e?: React.MouseEvent) => {
     e?.stopPropagation();
     const dateStr = item.settlement_date || item.date || new Date().toISOString().split("T")[0];
-    const canteenName = item.restaurant_name || overview?.today?.restaurant_name || "Campus Canteen";
+    const canteenName = item.restaurant_name || overview?.today?.restaurant_name || "Partner Restaurant";
     const headers = ["Canteen", "Date", "Fulfilled Orders", "Gross Sales (INR)", "18% Platform Fee (INR)", "Net Credited (INR)", "Status", "Bank UTR"];
     const row = [
       `"${canteenName}"`,

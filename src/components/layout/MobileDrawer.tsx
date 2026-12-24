@@ -188,7 +188,7 @@ export function MobileDrawer({ isOpen, onClose }: MobileDrawerProps) {
               height={36}
               className="h-8 w-auto object-contain rounded-lg"
             />
-            <span className="tracking-tight text-neutral-900 font-serif">
+            <span className="tracking-tight text-neutral-900 font-sans">
               CampusBite
             </span>
           </Link>
