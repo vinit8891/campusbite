@@ -37,7 +37,7 @@ def test_restaurant_snapshot_defaults():
     assert snapshot.name == "Zeal Campus Eatery"
     assert snapshot.address == "Zeal College Campus, Narhe"
     assert snapshot.latitude == 18.4485
-    assert snapshot.longitude == 73.8242
+    assert snapshot.longitude == 73.8267
 
 
 def test_order_response_schema():

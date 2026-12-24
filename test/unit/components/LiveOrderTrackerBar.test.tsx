@@ -73,7 +73,8 @@ describe("LiveOrderTrackerBar Component & Guards", () => {
     expect(isRestrictedPath("/restaurants")).toBe(false);
     expect(isRestrictedPath("/subscriptions")).toBe(false);
     expect(isRestrictedPath("/cart")).toBe(false);
-    expect(isRestrictedPath("/my-orders")).toBe(false);
+    expect(isRestrictedPath("/my-orders")).toBe(true);
+    expect(isRestrictedPath("/orders")).toBe(true);
     expect(isRestrictedPath("/profile")).toBe(false);
   });
 

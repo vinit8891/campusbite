@@ -16,6 +16,12 @@ import {
 import restaurantIcon from "@/assets/maps/restaurant.png";
 import bikeIcon from "@/assets/maps/bike.png";
 import homeIcon from "@/assets/maps/home.png";
+import {
+  CANTEEN_DEFAULT_LAT,
+  CANTEEN_DEFAULT_LNG,
+  CAMPUS_DROP_DEFAULT_LAT,
+  CAMPUS_DROP_DEFAULT_LNG,
+} from "@/lib/campusConfig";
 
 type Props = {
   partnerLat: number | null;
@@ -50,10 +56,10 @@ export default function LiveTrackingMap({
   const animationRef =
     useRef<number | undefined>(undefined);
 
-  const restLat = restaurantLat ?? 18.4485;
-  const restLng = restaurantLng ?? 73.8242;
-  const custLat = customerLat ?? 18.4482;
-  const custLng = customerLng ?? 73.8260;
+  const restLat = restaurantLat ?? CANTEEN_DEFAULT_LAT;
+  const restLng = restaurantLng ?? CANTEEN_DEFAULT_LNG;
+  const custLat = customerLat ?? CAMPUS_DROP_DEFAULT_LAT;
+  const custLng = customerLng ?? CAMPUS_DROP_DEFAULT_LNG;
 
   const hasPartner =
     partnerLat != null &&

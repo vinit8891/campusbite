@@ -249,11 +249,29 @@ async def find_or_create_batch_for_order(order_data: dict[str, Any]) -> dict[str
     # (hostel_block, restaurant_email, batch_window_id)
     today_ist_str = get_current_ist_time().strftime("%Y-%m-%d")
 
+    and_conditions: list[dict[str, Any]] = [
+        {
+            "$or": [
+                {"delivery_type": {"$in": ["HOSTEL_BATCH", "BATCH", "hostel_batch", "DELIVERY", "delivery", "CAMPUS_DELIVERY"]}},
+                {"fulfillment_mode": "delivery"},
+            ]
+        }
+    ]
+
+    if canteen_key:
+        and_conditions.append(
+            {
+                "$or": [
+                    {"restaurant_email": canteen_key},
+                    {"restaurant_email": {"$regex": f"^{re.escape(canteen_key)}$", "$options": "i"}},
+                    {"restaurant_id": canteen_key},
+                    {"restaurant_name": canteen_key},
+                ]
+            }
+        )
+
     query: dict[str, Any] = {
-        "$or": [
-            {"delivery_type": {"$in": ["HOSTEL_BATCH", "BATCH", "hostel_batch", "DELIVERY", "delivery", "CAMPUS_DELIVERY"]}},
-            {"fulfillment_mode": "delivery"},
-        ],
+        "$and": and_conditions,
         "hostel_block": hostel_block,
         "batch_window_id": batch_window_id,
         "status": {
@@ -271,14 +289,6 @@ async def find_or_create_batch_for_order(order_data: dict[str, Any]) -> dict[str
             ]
         },
     }
-
-    if canteen_key:
-        query["$or"] = [
-            {"restaurant_email": canteen_key},
-            {"restaurant_email": {"$regex": f"^{re.escape(canteen_key)}$", "$options": "i"}},
-            {"restaurant_id": canteen_key},
-            {"restaurant_name": canteen_key},
-        ]
 
     existing_order = await database["orders"].find_one(query)
 

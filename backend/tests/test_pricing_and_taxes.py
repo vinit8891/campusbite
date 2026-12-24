@@ -48,12 +48,12 @@ def test_poha_batch_drop_cod():
     assert breakdown["app_subtotal"] == 43.0
     assert breakdown["canteen_counter_base"] == 35.0
     assert breakdown["gst_amount"] == 2.15
-    assert breakdown["platform_fee"] == 5.00
+    assert breakdown["platform_fee"] == 3.00
     assert breakdown["delivery_fee"] == 15.00
     assert breakdown["small_order_fee"] == 0.00
     assert breakdown["is_below_min_delivery"] is False
-    assert breakdown["total_unrounded"] == 65.15
-    assert breakdown["total_payable"] == 65.0  # COD rounded to whole rupee
+    assert breakdown["total_unrounded"] == 63.15
+    assert breakdown["total_payable"] == 63.0  # COD rounded to whole rupee
     assert breakdown["cod_rounding"]["round_off"] == -0.15
     assert breakdown["canteen_payout"]["base_food"] == 35.0
     assert breakdown["canteen_payout"]["total_disbursal"] == 37.15
@@ -118,11 +118,11 @@ def test_rice_plate_express_online_with_tip():
     assert breakdown["canteen_counter_base"] == 80.0
     assert breakdown["gst_amount"] == 4.90
     assert breakdown["platform_fee"] == 3.00
-    assert breakdown["delivery_fee"] == 40.00
+    assert breakdown["delivery_fee"] == 15.00
     assert breakdown["small_order_fee"] == 0.00
     assert breakdown["is_below_min_delivery"] is False
     assert breakdown["tip_amount"] == 20.00
-    assert breakdown["total_payable"] == 165.90
+    assert breakdown["total_payable"] == 140.90
     assert breakdown["cod_rounding"] is None
 
 
@@ -159,9 +159,9 @@ def test_veg_thali_calibrated_delivery_and_takeaway():
     assert breakdown_takeaway["food_subtotal"] == 98.00
     assert breakdown_takeaway["restaurant_gst"] == 4.90
     assert breakdown_takeaway["delivery_fee"] == 0.00
-    assert breakdown_takeaway["platform_fee"] == 3.00
+    assert breakdown_takeaway["platform_fee"] == 2.00
     assert breakdown_takeaway["small_order_fee"] == 0.00
-    assert breakdown_takeaway["total_payable"] == 105.90
+    assert breakdown_takeaway["total_payable"] == 104.90
 
 
 def test_counter_takeaway_mode():
@@ -183,43 +183,43 @@ def test_counter_takeaway_mode():
     )
 
     assert breakdown["delivery_fee"] == 0.0
-    assert breakdown["platform_fee"] == 5.0
+    assert breakdown["platform_fee"] == 2.0
     assert breakdown["small_order_fee"] == 0.0
     assert breakdown["is_below_min_delivery"] is False
-    assert breakdown["total_payable"] == 50.15  # 43 + 2.15 + 5
+    assert breakdown["total_payable"] == 47.15  # 43 + 2.15 + 2
 
 
 def test_min_delivery_subtotal_and_dynamic_tech_fee():
-    assert MIN_DELIVERY_SUBTOTAL == 35.0
+    assert MIN_DELIVERY_SUBTOTAL == 0.0
     assert SMALL_CART_THRESHOLD == 50.0
     assert PLATFORM_FEE_STANDARD == 3.0
-    assert PLATFORM_FEE_SMALL_CART == 5.0
+    assert PLATFORM_FEE_SMALL_CART == 3.0
 
-    # 1. Below ₹35 delivery subtotal: item counter price 20 -> app price ceil(20/0.82) = 25
+    # 1. Small delivery subtotal: no min-cart blocker in streamlined pricingEngine.ts
     items_low = [{"id": "tea1", "name": "Tea", "price": 20.0, "quantity": 1}]
     del_breakdown = calculate_order_amounts(items=items_low, delivery_type="HOSTEL_BATCH")
     assert del_breakdown["app_subtotal"] == 25.0
-    assert del_breakdown["is_below_min_delivery"] is True
-    assert "Minimum cart for hostel delivery is ₹35.00" in del_breakdown["min_delivery_error"]
-    assert del_breakdown["platform_fee"] == 5.0
+    assert del_breakdown["is_below_min_delivery"] is False
+    assert del_breakdown["min_delivery_error"] is None
+    assert del_breakdown["platform_fee"] == 3.0
     assert del_breakdown["small_order_fee"] == 0.0
 
-    # 2. Below ₹35 takeaway subtotal: permitted without restriction
+    # 2. Small takeaway subtotal: permitted with ₹2 platform fee
     takeaway_breakdown = calculate_order_amounts(items=items_low, delivery_type="COUNTER_TAKEAWAY")
     assert takeaway_breakdown["app_subtotal"] == 25.0
     assert takeaway_breakdown["is_below_min_delivery"] is False
-    assert takeaway_breakdown["platform_fee"] == 5.0
+    assert takeaway_breakdown["platform_fee"] == 2.0
     assert takeaway_breakdown["small_order_fee"] == 0.0
 
-    # 3. ₹35 - ₹49.99 delivery subtotal: item counter price 30 -> app price ceil(30/0.82) = 37 (< 50 -> ₹5 tech fee)
+    # 3. ₹35 - ₹49.99 delivery subtotal: flat ₹3 tech fee
     items_mid = [{"id": "s1", "name": "Samosa", "price": 30.0, "quantity": 1}]
     mid_breakdown = calculate_order_amounts(items=items_mid, delivery_type="HOSTEL_BATCH")
     assert mid_breakdown["app_subtotal"] == 37.0
     assert mid_breakdown["is_below_min_delivery"] is False
-    assert mid_breakdown["platform_fee"] == 5.00
+    assert mid_breakdown["platform_fee"] == 3.00
     assert mid_breakdown["small_order_fee"] == 0.00
 
-    # 4. Reaching ₹50.00 delivery subtotal: item counter price 41 -> app price ceil(41/0.82) = 50 (>= 50 -> ₹3 tech fee)
+    # 4. Reaching ₹50.00 delivery subtotal: flat ₹3 tech fee
     items_high = [{"id": "b1", "name": "Burger", "price": 41.0, "quantity": 1}]
     high_breakdown = calculate_order_amounts(items=items_high, delivery_type="HOSTEL_BATCH")
     assert high_breakdown["app_subtotal"] == 50.0

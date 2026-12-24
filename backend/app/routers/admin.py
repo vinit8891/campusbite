@@ -1697,6 +1697,203 @@ async def approve_rider_remittance_endpoint(
     }
 
 
+@router.get("/remittances")
+async def list_rider_remittances(
+    current_user: Annotated[dict, Depends(require_roles(ADMIN))],
+    status_filter: Annotated[str | None, Query(alias="status")] = None,
+):
+    """Lists runner-submitted Cash-in-Hand remittances (optionally filtered by status)."""
+    query: dict[str, Any] = {}
+    if status_filter and status_filter.strip().upper() != "ALL":
+        query["status"] = status_filter.strip().upper()
+
+    cursor = database["rider_remittances"].find(query).sort("submitted_at", -1)
+    docs = await cursor.to_list(length=200)
+
+    items = []
+    for doc in docs:
+        submitted = doc.get("submitted_at") or doc.get("approved_at") or doc.get("rejected_at")
+        if hasattr(submitted, "isoformat"):
+            submitted = submitted.isoformat()
+        items.append({
+            "id": str(doc.get("_id") or ""),
+            "rider_id": str(doc.get("rider_id") or ""),
+            "rider_name": doc.get("rider_name") or "",
+            "phone": doc.get("phone") or doc.get("rider_phone") or "",
+            "amount": round(float(doc.get("amount") or 0.0), 2),
+            "utr_number": str(doc.get("utr_number") or doc.get("utr") or ""),
+            "status": str(doc.get("status") or "PENDING_VERIFICATION"),
+            "notes": doc.get("notes") or "",
+            "submitted_at": submitted,
+            "rejection_reason": doc.get("rejection_reason") or "",
+        })
+
+    return {"items": items, "total": len(items)}
+
+
+@router.post("/remittances/{remittance_id}/approve")
+async def approve_pending_remittance(
+    remittance_id: str,
+    current_user: Annotated[dict, Depends(require_roles(ADMIN))],
+):
+    """
+    Atomically approves a PENDING_VERIFICATION runner remittance and decrements
+    the runner's CIH dues once. Concurrent or repeat approvals return HTTP 409.
+    """
+    import datetime
+    from pymongo import ReturnDocument
+
+    admin_email = (
+        current_user.get("email") or current_user.get("sub") or ""
+    ).strip().lower()
+
+    remit_filter: dict[str, Any] = {
+        **_id_filter(remittance_id),
+        "status": "PENDING_VERIFICATION",
+    }
+
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    claimed_remit = await database["rider_remittances"].find_one_and_update(
+        remit_filter,
+        {
+            "$set": {
+                "status": "APPROVED",
+                "approved_by": admin_email,
+                "approved_at": now_iso,
+            }
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+
+    if not claimed_remit:
+        existing = await database["rider_remittances"].find_one(_id_filter(remittance_id))
+        if not existing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Remittance record not found.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Remittance already processed (status: {existing.get('status')}).",
+        )
+
+    remit_amount = round(float(claimed_remit.get("amount") or 0.0), 2)
+    rider_phone = str(claimed_remit.get("phone") or claimed_remit.get("rider_phone") or "").strip()
+    rider_id = str(claimed_remit.get("rider_id") or "").strip()
+    utr = str(claimed_remit.get("utr_number") or claimed_remit.get("utr") or "").strip()
+
+    partner_doc = None
+    if rider_phone:
+        partner_doc = await database["delivery_partners"].find_one({"phone": rider_phone})
+    if not partner_doc and rider_id:
+        partner_doc = await database["delivery_partners"].find_one(_id_filter(rider_id))
+
+    new_net_due = 0.0
+    is_locked = False
+    if partner_doc:
+        current_cih = float(partner_doc.get("cash_in_hand") or 0.0)
+        current_earned = float(partner_doc.get("total_payout_earned") or 0.0)
+        new_cih = max(0.0, round(current_cih - remit_amount, 2))
+        new_net_due = max(0.0, round(new_cih - current_earned, 2))
+        is_locked = new_net_due >= 500.0
+        total_remitted = round(float(partner_doc.get("total_remitted") or 0.0) + remit_amount, 2)
+
+        await database["delivery_partners"].update_one(
+            {"_id": partner_doc["_id"]},
+            {
+                "$set": {
+                    "cash_in_hand": new_cih,
+                    "net_cash_due": new_net_due,
+                    "total_remitted": total_remitted,
+                    "is_locked": is_locked,
+                }
+            },
+        )
+
+    await log_admin_action(
+        admin_email=admin_email,
+        action="approve_pending_rider_remittance",
+        resource="rider_remittances",
+        resource_id=str(claimed_remit.get("_id") or remittance_id),
+        metadata={
+            "phone": rider_phone,
+            "amount": remit_amount,
+            "utr": utr,
+            "new_net_due": new_net_due,
+            "is_locked": is_locked,
+        },
+    )
+
+    return {
+        "success": True,
+        "id": str(claimed_remit.get("_id") or remittance_id),
+        "status": "APPROVED",
+        "amount": remit_amount,
+        "utr_number": utr,
+        "net_cash_due": new_net_due,
+        "is_locked": is_locked,
+        "message": f"Remittance of ₹{remit_amount:.2f} (UTR: {utr}) approved.",
+    }
+
+
+@router.post("/remittances/{remittance_id}/reject")
+async def reject_pending_remittance(
+    remittance_id: str,
+    current_user: Annotated[dict, Depends(require_roles(ADMIN))],
+    payload: dict | None = None,
+):
+    """Atomically rejects a PENDING_VERIFICATION runner remittance without touching CIH dues."""
+    import datetime
+    from pymongo import ReturnDocument
+
+    admin_email = (
+        current_user.get("email") or current_user.get("sub") or ""
+    ).strip().lower()
+    reason = str((payload or {}).get("reason") or "").strip()
+    now_iso = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+    updated = await database["rider_remittances"].find_one_and_update(
+        {**_id_filter(remittance_id), "status": "PENDING_VERIFICATION"},
+        {
+            "$set": {
+                "status": "REJECTED",
+                "rejected_by": admin_email,
+                "rejected_at": now_iso,
+                "rejection_reason": reason,
+            }
+        },
+        return_document=ReturnDocument.AFTER,
+    )
+
+    if not updated:
+        existing = await database["rider_remittances"].find_one(_id_filter(remittance_id))
+        if not existing:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Remittance record not found.",
+            )
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Remittance already processed (status: {existing.get('status')}).",
+        )
+
+    await log_admin_action(
+        admin_email=admin_email,
+        action="reject_pending_rider_remittance",
+        resource="rider_remittances",
+        resource_id=str(updated.get("_id") or remittance_id),
+        metadata={"reason": reason},
+    )
+
+    return {
+        "success": True,
+        "id": str(updated.get("_id") or remittance_id),
+        "status": "REJECTED",
+        "rejection_reason": reason,
+        "message": "Remittance rejected. Rider CIH dues were left unchanged.",
+    }
+
+
 @router.post("/system/purge-test-data")
 async def purge_test_data(
     current_user: Annotated[dict, Depends(require_roles(ADMIN))],

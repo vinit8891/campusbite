@@ -9,6 +9,7 @@ from app.models.order import create_order, subscription_order_exists
 from app.models.restaurant import get_restaurant_by_email
 from app.models.subscription import get_active_subscriptions
 from app.models.user import get_user_by_email
+from app.core.campus_config import CANTEEN_DEFAULT_LAT, CANTEEN_DEFAULT_LNG
 from app.payments.amounts import to_paise
 from app.services.subscription_calendar import (
     count_subscription_meals,
@@ -82,8 +83,8 @@ async def _build_order_payload(
         "delivery_for": "self",
         "latitude": (user or {}).get("latitude"),
         "longitude": (user or {}).get("longitude"),
-        "restaurant_latitude": restaurant.get("latitude", 18.52043),
-        "restaurant_longitude": restaurant.get("longitude", 73.856743),
+        "restaurant_latitude": restaurant.get("latitude", CANTEEN_DEFAULT_LAT),
+        "restaurant_longitude": restaurant.get("longitude", CANTEEN_DEFAULT_LNG),
         "status": "Accepted",
         "delivery_otp": random.randint(1000, 9999),
         "otp_verified": False,

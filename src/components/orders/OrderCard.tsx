@@ -88,10 +88,6 @@ export function OrderCard({
               <p className="mt-1 text-sm text-gray-500">
                 {restaurantCuisine}
               </p>
-
-              <p className="mt-0.5 truncate text-xs text-gray-400">
-                {order.restaurant_email}
-              </p>
             </div>
           </div>
 

@@ -166,10 +166,10 @@ def test_dynamic_platform_tech_fee_tiering():
         payment_method="ONLINE",
     )
     assert small_cart["app_subtotal"] == 42.0
-    assert small_cart["platform_fee"] == PLATFORM_FEE_SMALL_CART  # ₹5.00
+    assert small_cart["platform_fee"] == PLATFORM_FEE_SMALL_CART  # ₹3.00 (streamlined flat)
     assert small_cart["gst_amount"] == 2.10  # 5% of 42
     assert small_cart["delivery_fee"] == 15.00
-    assert small_cart["total_payable"] == 64.10  # 42 + 2.10 + 15 + 5
+    assert small_cart["total_payable"] == 62.10  # 42 + 2.10 + 15 + 3
 
     # 2. Counter price ₹80 -> Calibrated subtotal ₹98 (>= ₹50)
     large_cart = calculate_order_amounts(

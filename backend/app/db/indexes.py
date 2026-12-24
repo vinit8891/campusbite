@@ -88,6 +88,7 @@ async def ensure_app_indexes() -> None:
         sparse=True,
     )
     await _safe_create_index(orders, "generated_by", sparse=True)
+    await _safe_create_index(orders, [("delivery_address.geo_point", "2dsphere")], sparse=True)
 
     # menu
     await _safe_create_index(menu, "restaurant_email")

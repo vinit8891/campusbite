@@ -25,17 +25,22 @@ import {
   getRiderCihOversight,
   getAdminRiderReconciliations,
   approveRiderRemittance,
-  remitRiderDuesAdmin,
+  listRiderRemittances,
+  approvePendingRemittance,
+  rejectPendingRemittance,
   clearCourierWagePayoutAdmin,
   toggleCourierLockAdmin,
   type RiderReconciliationSummary,
   type RiderReconciliationItem,
+  type RiderRemittanceQueueItem,
 } from "@/services/adminService";
 
 export function AdminRiderCihOversight() {
   const [isMounted, setIsMounted] = useState(false);
   const [summary, setSummary] = useState<RiderReconciliationSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [pendingRemittances, setPendingRemittances] = useState<RiderRemittanceQueueItem[]>([]);
+  const [processingRemitId, setProcessingRemitId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "LOCKED" | "WARNING" | "ACTIVE">("ALL");
 
@@ -59,10 +64,48 @@ export function AdminRiderCihOversight() {
       setLoading(true);
       const data = await getRiderCihOversight();
       setSummary(data);
+      try {
+        const pendingRes = await listRiderRemittances("PENDING_VERIFICATION");
+        setPendingRemittances(Array.isArray(pendingRes?.items) ? pendingRes.items : []);
+      } catch (remitErr) {
+        console.error("Failed to load pending rider remittances:", remitErr);
+      }
     } catch (err) {
       console.error("Failed to load rider reconciliation data:", err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleApprovePendingRemit = async (item: RiderRemittanceQueueItem) => {
+    try {
+      setProcessingRemitId(item.id);
+      const res = await approvePendingRemittance(item.id);
+      toast.success(
+        res.message || `Approved ₹${item.amount.toFixed(2)} (UTR: ${item.utr_number})`
+      );
+      await loadData();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to approve remittance."
+      );
+    } finally {
+      setProcessingRemitId(null);
+    }
+  };
+
+  const handleRejectPendingRemit = async (item: RiderRemittanceQueueItem) => {
+    try {
+      setProcessingRemitId(item.id);
+      const res = await rejectPendingRemittance(item.id, "UTR could not be verified");
+      toast.info(res.message || "Remittance rejected.");
+      await loadData();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to reject remittance."
+      );
+    } finally {
+      setProcessingRemitId(null);
     }
   };
 
@@ -167,9 +210,13 @@ export function AdminRiderCihOversight() {
 
   const handleSendRemitAlert = (rider: RiderReconciliationItem) => {
     const netDue = rider.net_cash_due ?? rider.net_due ?? 0;
-    toast.info(
-      `Remittance alert SMS sent to ${rider.name} (${rider.phone}) for ₹${netDue.toFixed(2)} pending dues.`
-    );
+    const msg = `CampusBite Reminder: Hi ${rider.name}, please remit your pending Cash-in-Hand dues of ₹${netDue.toFixed(2)} via the official CampusBite UPI QR and submit the UTR in your Rider Portal.`;
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      void navigator.clipboard.writeText(msg);
+      toast.success(`Remittance reminder copied for ${rider.name} (${rider.phone}).`);
+    } else {
+      toast.info(`Reminder ready for ${rider.name} (${rider.phone}): ₹${netDue.toFixed(2)} pending.`);
+    }
   };
 
   const handleToggleBlock = async (riderId: string) => {
@@ -671,6 +718,66 @@ export function AdminRiderCihOversight() {
           </div>
         </div>
       </div>
+
+      {/* Pending Runner UTR Remittance Approvals */}
+      {pendingRemittances.length > 0 && (
+        <div
+          data-testid="pending-remittances-card"
+          className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 sm:p-5 shadow-xs space-y-3"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-black text-amber-950 flex items-center gap-2">
+                <Clock className="h-4 w-4 text-amber-600" />
+                <span>Pending Rider UTR Remittances ({pendingRemittances.length})</span>
+              </h3>
+              <p className="text-xs text-amber-800/80">
+                Verify UPI/UTR receipts before approving. CIH dues decrease atomically only upon approval.
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {pendingRemittances.map((item) => (
+              <div
+                key={item.id}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-200/80 bg-white p-3.5"
+              >
+                <div className="text-xs space-y-0.5">
+                  <p className="font-bold text-stone-900">
+                    {item.rider_name || "Campus Runner"}{" "}
+                    <span className="font-mono font-normal text-stone-500">({item.phone || item.rider_id})</span>
+                  </p>
+                  <p className="text-stone-600">
+                    Amount: <strong className="text-emerald-700">₹{Number(item.amount).toFixed(2)}</strong>
+                    {" • "}
+                    UTR: <strong className="font-mono text-stone-900">{item.utr_number}</strong>
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={processingRemitId === item.id}
+                    onClick={() => void handleRejectPendingRemit(item)}
+                    className="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    disabled={processingRemitId === item.id}
+                    onClick={() => void handleApprovePendingRemit(item)}
+                    className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition disabled:opacity-50 cursor-pointer"
+                  >
+                    {processingRemitId === item.id ? "Processing..." : "Approve UTR"}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Acknowledge Remittance Modal */}
       {modalRider && (

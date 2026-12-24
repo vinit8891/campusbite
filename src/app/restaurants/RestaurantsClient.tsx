@@ -190,7 +190,7 @@ export default function RestaurantsClient() {
             type="search"
             value={draftQuery}
             onChange={(e) => setDraftQuery(e.target.value)}
-            placeholder="Search by restaurant, cuisine, or email..."
+            placeholder="Search by restaurant or cuisine..."
             className="h-12 w-full rounded-xl border bg-white px-4 outline-none focus:border-orange-500"
           />
         </form>

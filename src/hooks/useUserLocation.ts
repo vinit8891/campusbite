@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
+import { CAMPUS_DEFAULT_LAT, CAMPUS_DEFAULT_LNG } from "@/lib/campusConfig";
 
 export interface UserLocation {
   lat: number | null;
@@ -11,8 +12,8 @@ export interface UserLocation {
 
 const STORAGE_KEY = "campusbite_user_location";
 export const DEFAULT_CAMPUS = {
-  lat: 18.4485,
-  lng: 73.8267,
+  lat: CAMPUS_DEFAULT_LAT,
+  lng: CAMPUS_DEFAULT_LNG,
   campusLabel: "Near Zeal College, Narhe",
 };
 

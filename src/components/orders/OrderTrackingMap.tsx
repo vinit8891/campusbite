@@ -4,6 +4,12 @@ import React, { useCallback, useMemo, useState } from "react";
 import { GoogleMap, MarkerF, PolylineF, useJsApiLoader } from "@react-google-maps/api";
 import type { Order } from "@/types/orders";
 import { Bike, MapPin, Store, Navigation } from "lucide-react";
+import {
+  CANTEEN_DEFAULT_LAT,
+  CANTEEN_DEFAULT_LNG,
+  CAMPUS_DROP_DEFAULT_LAT,
+  CAMPUS_DROP_DEFAULT_LNG,
+} from "@/lib/campusConfig";
 
 export type OrderTrackingMapProps = {
   order: Order;
@@ -60,13 +66,13 @@ export function OrderTrackingMap({ order, className = "" }: OrderTrackingMapProp
     order.restaurant_latitude ||
     order.restaurant_info?.latitude ||
     order.restaurant?.latitude ||
-    18.4485
+    CANTEEN_DEFAULT_LAT
   );
   const canteenLng = Number(
     order.restaurant_longitude ||
     order.restaurant_info?.longitude ||
     order.restaurant?.longitude ||
-    73.8262
+    CANTEEN_DEFAULT_LNG
   );
 
   // 2. Customer drop coordinates
@@ -75,12 +81,12 @@ export function OrderTrackingMap({ order, className = "" }: OrderTrackingMapProp
   const customerLat = Number(
     (Array.isArray(customerGeo) && customerGeo[1]) ||
     order.latitude ||
-    18.4498
+    CAMPUS_DROP_DEFAULT_LAT
   );
   const customerLng = Number(
     (Array.isArray(customerGeo) && customerGeo[0]) ||
     order.longitude ||
-    73.8245
+    CAMPUS_DROP_DEFAULT_LNG
   );
 
   // 3. Runner coordinates

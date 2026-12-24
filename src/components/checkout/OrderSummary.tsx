@@ -442,6 +442,22 @@ export default function OrderSummary() {
         },
         latitude: checkout.latitude,
         longitude: checkout.longitude,
+        delivery_address: isTakeaway
+          ? null
+          : {
+              building: checkout.hostel_block || null,
+              room: checkout.address || null,
+              landmark: checkout.landmark || null,
+              instructions: checkout.delivery_instructions || null,
+              geo_point:
+                checkout.geo_point ??
+                (checkout.latitude != null && checkout.longitude != null
+                  ? {
+                      type: "Point" as const,
+                      coordinates: [Number(checkout.longitude), Number(checkout.latitude)],
+                    }
+                  : null),
+            },
         restaurant_latitude: checkout.restaurant_latitude,
         restaurant_longitude: checkout.restaurant_longitude,
       };

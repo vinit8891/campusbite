@@ -7,6 +7,7 @@ import {
 } from "@/lib/pricingEngine";
 import { isCodPayment, COD_PAYMENT_METHOD, ONLINE_PAYMENT_METHOD } from "@/lib/paymentLabels";
 import { saveInMemoryOrder, getAllInMemoryOrders } from "@/lib/inMemoryOrders";
+import { CANTEEN_DEFAULT_LAT, CANTEEN_DEFAULT_LNG } from "@/lib/campusConfig";
 
 export async function GET() {
   const orders = getAllInMemoryOrders();
@@ -113,8 +114,8 @@ export async function POST(req: NextRequest) {
       created_at: new Date().toISOString(),
       latitude: body.latitude ?? null,
       longitude: body.longitude ?? null,
-      restaurant_latitude: body.restaurant_latitude ?? 18.52043,
-      restaurant_longitude: body.restaurant_longitude ?? 73.856743,
+      restaurant_latitude: body.restaurant_latitude ?? CANTEEN_DEFAULT_LAT,
+      restaurant_longitude: body.restaurant_longitude ?? CANTEEN_DEFAULT_LNG,
     };
 
     // Save to in-memory store for session access

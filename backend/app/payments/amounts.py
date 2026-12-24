@@ -10,19 +10,19 @@ CANTEEN_COMMISSION_RATE = 0.18     # 18% platform commission
 COMMISSION_RATE = 0.18             # 18% Platform Take-Rate
 FOOD_GST_RATE = 0.05               # 5% Food GST
 
-PLATFORM_FEE_STANDARD = 3.0  # Carts >= ₹50
-PLATFORM_FEE_SMALL_CART = 5.0  # Carts < ₹50
+PLATFORM_FEE_STANDARD = 3.0    # Delivery platform fee (canonical pricingEngine.ts)
+PLATFORM_FEE_SMALL_CART = 3.0  # Streamlined flat fee (no small-cart surcharge)
 SMALL_CART_THRESHOLD = 50.0
-MIN_DELIVERY_SUBTOTAL = 35.0
+MIN_DELIVERY_SUBTOTAL = 0.0    # No cart minimum blocker in streamlined engine
 
-TECH_FEE_DELIVERY = 5.0 # Legacy alias
-TECH_FEE_TAKEAWAY = 3.0 # Legacy alias
-PLATFORM_FEE_DELIVERY = 5.0
-PLATFORM_FEE_TAKEAWAY = 3.0
+TECH_FEE_DELIVERY = 3.0
+TECH_FEE_TAKEAWAY = 2.0
+PLATFORM_FEE_DELIVERY = 3.0
+PLATFORM_FEE_TAKEAWAY = 2.0
 DELIVERY_FEE = 15.0
 BATCH_DELIVERY_FEE = 15.0
-EXPRESS_DELIVERY_FEE = 40.0
-TECH_FEE_TIER_LOW = 5.0
+EXPRESS_DELIVERY_FEE = 15.0
+TECH_FEE_TIER_LOW = 2.0
 TECH_FEE_TIER_HIGH = 3.0
 MICRO_CART_THRESHOLD = 80.0
 ONLINE_PG_FEE_RATE = 0.0236
@@ -230,10 +230,9 @@ def calculate_order_amounts(
     is_takeaway = norm_delivery_type in ("COUNTER_TAKEAWAY", "TAKEAWAY", "PICKUP")
     is_delivery = not is_takeaway
 
-    # Dynamic Platform Tech Fee: ₹5 for carts < ₹50, ₹3 for carts >= ₹50
-    platform_fee = (
-        PLATFORM_FEE_SMALL_CART if app_subtotal < SMALL_CART_THRESHOLD else PLATFORM_FEE_STANDARD
-    )
+    # Streamlined Platform Tech Fee matching src/lib/pricingEngine.ts:
+    # ₹3.00 for delivery, ₹2.00 for takeaway (no small-cart surcharge or minimum cart blocker)
+    platform_fee = PLATFORM_FEE_TAKEAWAY if is_takeaway else PLATFORM_FEE_DELIVERY
 
     if is_takeaway:
         delivery_fee = 0.0
@@ -241,17 +240,9 @@ def calculate_order_amounts(
         is_below_min_delivery = False
         min_delivery_error = None
     else:
-        if norm_delivery_type == "HOSTEL_BATCH":
-            delivery_fee = BATCH_DELIVERY_FEE
-        else:
-            delivery_fee = EXPRESS_DELIVERY_FEE
-
-        is_below_min_delivery = 0.0 < app_subtotal < MIN_DELIVERY_SUBTOTAL
-        min_delivery_error = (
-            "Minimum cart for hostel delivery is ₹35.00. Add items or switch to Counter Takeaway."
-            if is_below_min_delivery
-            else None
-        )
+        delivery_fee = BATCH_DELIVERY_FEE
+        is_below_min_delivery = False
+        min_delivery_error = None
         small_order_fee = 0.0
 
     # 5% Restaurant Food GST on calibrated app subtotal

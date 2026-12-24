@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { useCheckout } from "@/context/CheckoutContext";
+import { CANTEEN_DEFAULT_LAT, CANTEEN_DEFAULT_LNG } from "@/lib/campusConfig";
 
 type Props = {
   restaurantEmail: string;
@@ -23,10 +24,10 @@ export default function RestaurantCheckoutSetup({
       restaurant_email: restaurantEmail,
 
       restaurant_latitude:
-        latitude ?? prev.restaurant_latitude ?? 18.52043,
+        latitude ?? prev.restaurant_latitude ?? CANTEEN_DEFAULT_LAT,
 
       restaurant_longitude:
-        longitude ?? prev.restaurant_longitude ?? 73.856743,
+        longitude ?? prev.restaurant_longitude ?? CANTEEN_DEFAULT_LNG,
     }));
   }, [
     restaurantEmail,

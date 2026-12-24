@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useRef, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { useAuth } from "@/context/AuthContext";
 import { getMyOrders } from "@/services/orderService";
@@ -17,7 +18,11 @@ import {
 import { EmptyState } from "@/components/common";
 import { FILTER_BUTTONS } from "@/hooks/orders/useOrderFiltering";
 
-export default function OrdersPage() {
+function OrdersPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const showHistory = searchParams?.get("show_history") === "true";
+  const redirectedRef = useRef(false);
   const { isLoggedIn } = useAuth();
 
   const [orders, setOrders] = useState<Order[]>([]);
@@ -51,6 +56,24 @@ export default function OrdersPage() {
 
       const result = await getMyOrders();
 
+      // Smart single-active-order routing:
+      // If not explicitly viewing history (?show_history=true) and exactly 1 active order exists,
+      // navigate directly to its live tracking & details page.
+      if (!showHistory && !redirectedRef.current && Array.isArray(result)) {
+        const activeOrders = result.filter((o) => {
+          const st = String(o.status || "").toUpperCase().replace(/[-\s]/g, "_").trim();
+          return st !== "DELIVERED" && st !== "COMPLETED" && st !== "CANCELLED" && st !== "REJECTED";
+        });
+        if (activeOrders.length === 1) {
+          const activeId = activeOrders[0]._id || activeOrders[0].id;
+          if (activeId) {
+            redirectedRef.current = true;
+            router.replace(`/orders/${activeId}`);
+            return;
+          }
+        }
+      }
+
       setOrders(result);
       setError("");
 
@@ -68,7 +91,7 @@ export default function OrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [isLoggedIn, syncOrderOtps]);
+  }, [isLoggedIn, router, showHistory, syncOrderOtps]);
 
   const initialLoadRef = useRef(false);
 
@@ -113,7 +136,7 @@ export default function OrdersPage() {
           <section className="mt-4 rounded-3xl border border-gray-100 bg-white p-4 shadow-sm">
             <div className="h-11 animate-pulse rounded-xl bg-gray-100" />
 
-            <div className="mt-3 flex gap-2 overflow-hidden">
+            <div className="mt-3 flex flex-wrap gap-2">
               {FILTER_BUTTONS.map((item) => (
                 <div
                   key={item}
@@ -262,5 +285,19 @@ export default function OrdersPage() {
         )}
       </div>
     </main>
+  );
+}
+
+export default function OrdersPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen bg-gray-50 px-4 py-8 sm:px-6 lg:px-8">
+          <div className="mx-auto max-w-7xl animate-pulse h-40 rounded-3xl bg-gray-200" />
+        </main>
+      }
+    >
+      <OrdersPageContent />
+    </Suspense>
   );
 }

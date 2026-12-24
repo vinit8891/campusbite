@@ -2,6 +2,7 @@ import React from "react";
 import Image from "next/image";
 import type { Order } from "@/types/orders";
 import { OrderStatusBadge } from "@/components/common";
+import { CANTEEN_DEFAULT_LAT, CANTEEN_DEFAULT_LNG } from "@/lib/campusConfig";
 
 const statusTitleMap: Record<string, string> = {
   Pending: "Order Received",
@@ -66,9 +67,9 @@ export function OrderHeader({
   const restaurantPhone =
     (restaurant as { phone?: string })?.phone || order.restaurant_phone;
   const restaurantLat =
-    (restaurant as { latitude?: number })?.latitude ?? order.restaurant_latitude ?? 18.4485;
+    (restaurant as { latitude?: number })?.latitude ?? order.restaurant_latitude ?? CANTEEN_DEFAULT_LAT;
   const restaurantLng =
-    (restaurant as { longitude?: number })?.longitude ?? order.restaurant_longitude ?? 73.8242;
+    (restaurant as { longitude?: number })?.longitude ?? order.restaurant_longitude ?? CANTEEN_DEFAULT_LNG;
   const hasMapCoords =
     restaurantLat != null &&
     restaurantLng != null &&

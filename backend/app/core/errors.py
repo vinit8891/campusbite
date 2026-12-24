@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -61,7 +62,7 @@ async def validation_exception_handler(
     )
     return JSONResponse(
         status_code=422,
-        content=error_payload(exc.errors(), request_id=get_request_id(request)),
+        content=error_payload(jsonable_encoder(exc.errors()), request_id=get_request_id(request)),
     )
 
 

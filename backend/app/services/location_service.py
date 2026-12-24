@@ -2,6 +2,11 @@ import math
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.campus_config import (
+    CAMPUS_DEFAULT_LAT,
+    CAMPUS_DEFAULT_LNG,
+    CAMPUS_HOSTEL_COORDINATES,
+)
 from app.core.logging import get_logger
 from app.db.database import database
 
@@ -11,24 +16,25 @@ EARTH_RADIUS_METERS = 6371000.0  # WGS84 standard Earth radius in meters
 PROXIMITY_THRESHOLD_METERS = 200.0  # 200 meters proximity alert threshold
 LOCATION_CACHE_TTL_SECONDS = 60.0  # 60s cache TTL for live GPS coordinate stream
 
-# Campus default hostel coordinate fallback
-DEFAULT_CAMPUS_LAT = 18.52043
-DEFAULT_CAMPUS_LON = 73.856743
+# Campus default hostel coordinate fallback (single source of truth: app.core.campus_config)
+DEFAULT_CAMPUS_LAT = CAMPUS_DEFAULT_LAT
+DEFAULT_CAMPUS_LON = CAMPUS_DEFAULT_LNG
 
 # Common campus hostel block benchmark coordinates
 HOSTEL_COORDINATES: dict[str, tuple[float, float]] = {
-    "Block A": (18.52043, 73.856743),
-    "Block B": (18.52110, 73.857200),
-    "Block C": (18.51980, 73.856100),
-    "Block D": (18.52200, 73.858000),
-    "Girls Hostel 1": (18.52090, 73.855900),
-    "Girls Hostel 2": (18.52150, 73.855500),
-    "Boys Hostel 1": (18.51950, 73.857500),
-    "Boys Hostel 2": (18.51910, 73.858100),
-    "Hostel 1": (18.52043, 73.856743),
-    "Hostel 2": (18.52110, 73.857200),
-    "Hostel 3": (18.51980, 73.856100),
-    "Main Hostel": (18.52043, 73.856743),
+    **CAMPUS_HOSTEL_COORDINATES,
+    "Block A": CAMPUS_HOSTEL_COORDINATES["Hostel Block A"],
+    "Block B": CAMPUS_HOSTEL_COORDINATES["Hostel Block B"],
+    "Block C": CAMPUS_HOSTEL_COORDINATES["Hostel Block C"],
+    "Block D": (18.4493, 73.8273),
+    "Girls Hostel 1": CAMPUS_HOSTEL_COORDINATES["Girls Hostel Reception"],
+    "Girls Hostel 2": CAMPUS_HOSTEL_COORDINATES["Girls Hostel Reception"],
+    "Boys Hostel 1": CAMPUS_HOSTEL_COORDINATES["Boys Hostel 1 Gate"],
+    "Boys Hostel 2": CAMPUS_HOSTEL_COORDINATES["Boys Hostel 2 Gate"],
+    "Hostel 1": CAMPUS_HOSTEL_COORDINATES["Boys Hostel 1 Gate"],
+    "Hostel 2": CAMPUS_HOSTEL_COORDINATES["Boys Hostel 2 Gate"],
+    "Hostel 3": CAMPUS_HOSTEL_COORDINATES["Hostel Block C"],
+    "Main Hostel": CAMPUS_HOSTEL_COORDINATES["Hostel Block A"],
 }
 
 # In-memory coordinate cache: order_id -> dict with 60s TTL

@@ -243,7 +243,7 @@ export default function OrderTrackingAndDetailsPage() {
           </p>
           <div className="mt-6 flex flex-col sm:flex-row gap-3 justify-center">
             <Link
-              href={ROUTES.ORDERS}
+              href="/orders?show_history=true"
               className="px-5 py-2.5 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-medium text-sm transition text-center shadow-sm"
             >
               Back to Orders
@@ -318,7 +318,7 @@ export default function OrderTrackingAndDetailsPage() {
         {/* 1. Header Navigation */}
         <header className="flex items-center justify-between py-2 border-b border-stone-200/60 mb-4">
           <Link
-            href={ROUTES.ORDERS}
+            href="/orders?show_history=true"
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-600 transition hover:text-orange-600 min-h-[44px]"
           >
             <ArrowLeft className="h-4 w-4" />

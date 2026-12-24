@@ -8,6 +8,12 @@ import { AuthHttpError } from "@/services/authFetch";
 import { usePolling } from "@/hooks/usePolling";
 import { hasValidCoordinates, isTerminalStatus } from "@/lib/orderDomain";
 import type { TrackingLocation, OrderOtp } from "@/types";
+import {
+  CANTEEN_DEFAULT_LAT,
+  CANTEEN_DEFAULT_LNG,
+  CAMPUS_DROP_DEFAULT_LAT,
+  CAMPUS_DROP_DEFAULT_LNG,
+} from "@/lib/campusConfig";
 
 export type { TrackingLocation, OrderOtp };
 
@@ -108,10 +114,10 @@ export function useTrackOrder() {
             if (cached) {
               const fallbackLoc: TrackingLocation = {
                 status: cached.status || "Accepted",
-                restaurant_latitude: cached.restaurant?.latitude || cached.restaurant_info?.latitude || cached.restaurant_latitude || 18.4485,
-                restaurant_longitude: cached.restaurant?.longitude || cached.restaurant_info?.longitude || cached.restaurant_longitude || 73.8242,
-                customer_latitude: cached.latitude || 18.4482,
-                customer_longitude: cached.longitude || 73.8260,
+                restaurant_latitude: cached.restaurant?.latitude || cached.restaurant_info?.latitude || cached.restaurant_latitude || CANTEEN_DEFAULT_LAT,
+                restaurant_longitude: cached.restaurant?.longitude || cached.restaurant_info?.longitude || cached.restaurant_longitude || CANTEEN_DEFAULT_LNG,
+                customer_latitude: cached.latitude || CAMPUS_DROP_DEFAULT_LAT,
+                customer_longitude: cached.longitude || CAMPUS_DROP_DEFAULT_LNG,
                 partner_latitude: cached.delivery_partner?.latitude ?? null,
                 partner_longitude: cached.delivery_partner?.longitude ?? null,
                 restaurant_name: cached.restaurant?.name || cached.restaurant_info?.name || cached.restaurant_name || "Zeal Campus Eatery",
@@ -170,10 +176,10 @@ export function useTrackOrder() {
             if (cached) {
               const fallbackLoc: TrackingLocation = {
                 status: cached.status || "Accepted",
-                restaurant_latitude: cached.restaurant?.latitude || cached.restaurant_info?.latitude || cached.restaurant_latitude || 18.4485,
-                restaurant_longitude: cached.restaurant?.longitude || cached.restaurant_info?.longitude || cached.restaurant_longitude || 73.8242,
-                customer_latitude: cached.latitude || 18.4482,
-                customer_longitude: cached.longitude || 73.8260,
+                restaurant_latitude: cached.restaurant?.latitude || cached.restaurant_info?.latitude || cached.restaurant_latitude || CANTEEN_DEFAULT_LAT,
+                restaurant_longitude: cached.restaurant?.longitude || cached.restaurant_info?.longitude || cached.restaurant_longitude || CANTEEN_DEFAULT_LNG,
+                customer_latitude: cached.latitude || CAMPUS_DROP_DEFAULT_LAT,
+                customer_longitude: cached.longitude || CAMPUS_DROP_DEFAULT_LNG,
                 partner_latitude: cached.delivery_partner?.latitude ?? null,
                 partner_longitude: cached.delivery_partner?.longitude ?? null,
                 restaurant_name: cached.restaurant?.name || cached.restaurant_info?.name || cached.restaurant_name || "Zeal Campus Eatery",

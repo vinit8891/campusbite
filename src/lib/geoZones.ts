@@ -1,6 +1,7 @@
 /**
  * GPS Campus and Outside Hub Zone Detection with Haversine distance calculations.
  */
+import { CAMPUS_HOSTEL_BENCHMARKS } from "@/lib/campusConfig";
 
 export type ZoneCategory = "HOSTEL" | "OUTSIDE";
 
@@ -18,31 +19,31 @@ export const KNOWN_CAMPUS_ZONES: CampusZone[] = [
     id: "block_a",
     name: "Hostel Block A",
     category: "HOSTEL",
-    lat: 18.52043,
-    lng: 73.85674,
+    lat: CAMPUS_HOSTEL_BENCHMARKS[0].lat,
+    lng: CAMPUS_HOSTEL_BENCHMARKS[0].lng,
     description: "North Campus Boys Hostel",
   },
   {
     id: "block_b",
     name: "Hostel Block B",
     category: "HOSTEL",
-    lat: 18.5211,
-    lng: 73.8572,
+    lat: CAMPUS_HOSTEL_BENCHMARKS[1].lat,
+    lng: CAMPUS_HOSTEL_BENCHMARKS[1].lng,
     description: "East Campus Boys Hostel",
   },
   {
     id: "block_c",
     name: "Hostel Block C",
     category: "HOSTEL",
-    lat: 18.522,
-    lng: 73.858,
+    lat: CAMPUS_HOSTEL_BENCHMARKS[3].lat,
+    lng: CAMPUS_HOSTEL_BENCHMARKS[3].lng,
     description: "Girls Hostel Complex",
   },
   {
     id: "library_gate",
     name: "Library / Main Gate",
     category: "HOSTEL",
-    lat: 18.5195,
+    lat: CAMPUS_HOSTEL_BENCHMARKS[4].lat,
     lng: 73.8559,
     description: "Central Library & Main Campus Entrance",
   },

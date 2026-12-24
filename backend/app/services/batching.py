@@ -14,6 +14,11 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
+from app.core.campus_config import (
+    CAMPUS_DEFAULT_LAT,
+    CAMPUS_DEFAULT_LNG,
+    CAMPUS_HOSTEL_COORDINATES,
+)
 from app.core.logging import get_logger
 from app.db.database import database
 from app.payments.amounts import (
@@ -31,19 +36,7 @@ from app.services.batch_scheduler import (
 
 logger = get_logger(__name__)
 
-# Campus hostel coordinates benchmark for spatial clustering
-CAMPUS_HOSTEL_COORDINATES: dict[str, tuple[float, float]] = {
-    "Hostel Block A": (18.4485, 73.8267),
-    "Hostel Block B": (18.4489, 73.8271),
-    "Hostel Block C": (18.4481, 73.8263),
-    "Boys Hostel 1 Gate": (18.4482, 73.8265),
-    "Boys Hostel 2 Gate": (18.4488, 73.8270),
-    "Girls Hostel Reception": (18.4475, 73.8258),
-    "Central Library Porch": (18.4490, 73.8260),
-    "Engineering Building Front": (18.4495, 73.8265),
-    "Zeal Polytechnic Lawn": (18.4480, 73.8275),
-    "Zeal Main Canteen Pickup": (18.4485, 73.8267),
-}
+# Campus hostel coordinates imported from canonical app.core.campus_config
 
 
 def normalize_cluster_key(hostel_block: str | None, canteen_key: str | None, window_id: str | None) -> str:
@@ -153,7 +146,7 @@ def cluster_orders_into_batches(orders: list[dict[str, Any]]) -> list[dict[str, 
         total_wages = calculate_batch_rider_earnings(len(enriched_orders), total_tips=total_tips)
 
         # Coordinate resolution: mean lat/lng or campus benchmark lookup
-        coords = CAMPUS_HOSTEL_COORDINATES.get(hostel_block, (18.4485, 73.8267))
+        coords = CAMPUS_HOSTEL_COORDINATES.get(hostel_block, (CAMPUS_DEFAULT_LAT, CAMPUS_DEFAULT_LNG))
         valid_lats = [float(o["latitude"]) for o in enriched_orders if o.get("latitude") is not None]
         valid_lngs = [float(o["longitude"]) for o in enriched_orders if o.get("longitude") is not None]
 

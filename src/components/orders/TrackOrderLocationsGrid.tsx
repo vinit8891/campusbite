@@ -1,5 +1,6 @@
 import { DeliveryPartnerCard } from "@/components/common";
 import type { TrackingLocation } from "@/hooks/orders/useTrackOrder";
+import { CANTEEN_DEFAULT_LAT, CANTEEN_DEFAULT_LNG } from "@/lib/campusConfig";
 
 type TrackOrderLocationsGridProps = {
   location: TrackingLocation;
@@ -39,11 +40,11 @@ export function TrackOrderLocationsGrid({
         const restLat =
           (restaurant as { latitude?: number })?.latitude ||
           location.restaurant_latitude ||
-          18.4485;
+          CANTEEN_DEFAULT_LAT;
         const restLng =
           (restaurant as { longitude?: number })?.longitude ||
           location.restaurant_longitude ||
-          73.8242;
+          CANTEEN_DEFAULT_LNG;
         const phone =
           (restaurant as { phone?: string })?.phone ||
           (location as unknown as { restaurant_phone?: string })?.restaurant_phone;

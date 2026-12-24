@@ -4,7 +4,6 @@ import { withQuery } from "@/lib/formatters";
 import { RIDER_BASE_PAYOUT } from "@/lib/orderPricing";
 import {
   getRiderCashReconciliation,
-  remitRiderDues,
 } from "@/services/deliveryPartnerService";
 import { getAllInMemoryOrders } from "@/lib/inMemoryOrders";
 import { getRestaurants } from "@/services/restaurantService";
@@ -279,6 +278,87 @@ export async function approveRiderRemittance(
     window.dispatchEvent(new Event("delivery_state_changed"));
   }
 
+  return res;
+}
+
+export interface RiderRemittanceQueueItem {
+  id: string;
+  rider_id: string;
+  rider_name?: string;
+  phone: string;
+  amount: number;
+  utr_number: string;
+  status: "PENDING_VERIFICATION" | "APPROVED" | "REJECTED" | string;
+  notes?: string;
+  submitted_at?: string;
+  rejection_reason?: string;
+}
+
+export async function listRiderRemittances(
+  status?: "PENDING_VERIFICATION" | "APPROVED" | "REJECTED" | "ALL"
+): Promise<{ items: RiderRemittanceQueueItem[]; total: number }> {
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return authJson<{ items: RiderRemittanceQueueItem[]; total: number }>(
+    `/admin/remittances${qs}`,
+    { ...ADMIN_JSON, cache: "no-store" }
+  );
+}
+
+export async function approvePendingRemittance(remittanceId: string): Promise<{
+  success: boolean;
+  id: string;
+  status: string;
+  amount: number;
+  utr_number: string;
+  net_cash_due: number;
+  is_locked: boolean;
+  message: string;
+}> {
+  const res = await authJson<{
+    success: boolean;
+    id: string;
+    status: string;
+    amount: number;
+    utr_number: string;
+    net_cash_due: number;
+    is_locked: boolean;
+    message: string;
+  }>(`/admin/remittances/${encodeURIComponent(remittanceId)}/approve`, {
+    ...ADMIN_JSON,
+    method: "POST",
+  });
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("admin_settlement_changed"));
+    window.dispatchEvent(new Event("delivery_state_changed"));
+  }
+  return res;
+}
+
+export async function rejectPendingRemittance(
+  remittanceId: string,
+  reason?: string
+): Promise<{
+  success: boolean;
+  id: string;
+  status: string;
+  rejection_reason: string;
+  message: string;
+}> {
+  const res = await authJson<{
+    success: boolean;
+    id: string;
+    status: string;
+    rejection_reason: string;
+    message: string;
+  }>(`/admin/remittances/${encodeURIComponent(remittanceId)}/reject`, {
+    ...ADMIN_JSON,
+    method: "POST",
+    body: JSON.stringify({ reason: reason?.trim() || "" }),
+  });
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("admin_settlement_changed"));
+    window.dispatchEvent(new Event("delivery_state_changed"));
+  }
   return res;
 }
 

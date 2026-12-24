@@ -59,6 +59,12 @@ export const adminHandlers = [
       message: "Subscription deleted successfully",
     });
   }),
+  http.get(url("/admin/remittances"), () => {
+    return HttpResponse.json({
+      items: [],
+      total: 0,
+    });
+  }),
   http.get(url("/admin/riders/cih-oversight"), () => {
     return HttpResponse.json({
       total_cash_collected: 1070.0,

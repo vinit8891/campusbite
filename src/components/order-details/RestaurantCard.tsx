@@ -1,5 +1,6 @@
 import React from "react";
 import type { Order } from "@/types/orders";
+import { CANTEEN_DEFAULT_LAT, CANTEEN_DEFAULT_LNG } from "@/lib/campusConfig";
 
 export interface RestaurantCardProps {
   order?: Partial<Order> | null;
@@ -13,8 +14,8 @@ export function RestaurantCard({ order, className = "" }: RestaurantCardProps) {
     restaurant?.address ||
     (restaurant as { stall_location?: string })?.stall_location ||
     "Zeal College Campus, Narhe";
-  const restLat = restaurant?.latitude || 18.4485;
-  const restLng = restaurant?.longitude || 73.8242;
+  const restLat = restaurant?.latitude || CANTEEN_DEFAULT_LAT;
+  const restLng = restaurant?.longitude || CANTEEN_DEFAULT_LNG;
 
   return (
     <div className={`rounded-2xl border border-zinc-200/80 bg-white p-4 shadow-sm ${className}`}>

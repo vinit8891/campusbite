@@ -1,6 +1,8 @@
 from typing import Optional, List
 from pydantic import BaseModel
 
+from app.core.campus_config import CANTEEN_DEFAULT_LAT, CANTEEN_DEFAULT_LNG
+
 
 class Restaurant(BaseModel):
     slug: str
@@ -20,8 +22,8 @@ class Restaurant(BaseModel):
     closing_hours: Optional[str] = None
 
     # Restaurant GPS
-    latitude: float = 18.52043
-    longitude: float = 73.856743
+    latitude: float = CANTEEN_DEFAULT_LAT
+    longitude: float = CANTEEN_DEFAULT_LNG
 
 
 class RestaurantUpdate(BaseModel):

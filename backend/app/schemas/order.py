@@ -1,5 +1,39 @@
 from typing import Any, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.core.campus_config import (
+    CANTEEN_DEFAULT_LAT,
+    CANTEEN_DEFAULT_LNG,
+    build_geo_point,
+    is_valid_lat_lng,
+)
+
+
+class GeoPoint(BaseModel):
+    type: str = "Point"
+    coordinates: list[float]
+
+    @model_validator(mode="after")
+    def validate_geojson(self) -> "GeoPoint":
+        if self.type != "Point":
+            raise ValueError("geo_point.type must be 'Point'")
+        if len(self.coordinates) != 2:
+            raise ValueError("geo_point.coordinates must be [longitude, latitude]")
+        lng, lat = self.coordinates[0], self.coordinates[1]
+        if not is_valid_lat_lng(lat, lng):
+            raise ValueError("geo_point coordinates out of range (lng [-180,180], lat [-90,90])")
+        self.coordinates = [float(lng), float(lat)]
+        return self
+
+
+class DeliveryAddressPayload(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    building: Optional[str] = None
+    room: Optional[str] = None
+    landmark: Optional[str] = None
+    instructions: Optional[str] = None
+    geo_point: Optional[GeoPoint] = None
 
 
 class OrderItem(BaseModel):
@@ -58,10 +92,26 @@ class Order(BaseModel):
     # Customer GPS - optional
     latitude: Optional[float] = None
     longitude: Optional[float] = None
+    delivery_address: Optional[DeliveryAddressPayload] = None
 
     # Restaurant GPS
-    restaurant_latitude: float = 18.520430
-    restaurant_longitude: float = 73.856743
+    restaurant_latitude: float = CANTEEN_DEFAULT_LAT
+    restaurant_longitude: float = CANTEEN_DEFAULT_LNG
+
+    @model_validator(mode="after")
+    def validate_coordinates(self) -> "Order":
+        if self.latitude is not None or self.longitude is not None:
+            if self.latitude is None or self.longitude is None or not is_valid_lat_lng(self.latitude, self.longitude):
+                raise ValueError("latitude must be in [-90, 90] and longitude in [-180, 180]")
+            if self.delivery_address is None:
+                self.delivery_address = DeliveryAddressPayload(
+                    geo_point=GeoPoint(type="Point", coordinates=[float(self.longitude), float(self.latitude)])
+                )
+            elif self.delivery_address.geo_point is None:
+                gp = build_geo_point(self.latitude, self.longitude)
+                if gp:
+                    self.delivery_address.geo_point = GeoPoint(**gp)
+        return self
 
     status: str = "Pending"
 
@@ -84,8 +134,8 @@ class RestaurantSnapshot(BaseModel):
     address: Optional[str] = "Zeal College Campus, Narhe"
     stall_location: Optional[str] = None
     phone: Optional[str] = None
-    latitude: Optional[float] = 18.4485
-    longitude: Optional[float] = 73.8242
+    latitude: Optional[float] = CANTEEN_DEFAULT_LAT
+    longitude: Optional[float] = CANTEEN_DEFAULT_LNG
 
 
 class OrderResponse(BaseModel):

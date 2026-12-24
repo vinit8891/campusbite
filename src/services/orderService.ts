@@ -1,4 +1,10 @@
 import { authJson } from "@/services/authFetch";
+import {
+  CANTEEN_DEFAULT_LAT,
+  CANTEEN_DEFAULT_LNG,
+  CAMPUS_DROP_DEFAULT_LAT,
+  CAMPUS_DROP_DEFAULT_LNG,
+} from "@/lib/campusConfig";
 import type {
   Order,
   OrderItemPayload,
@@ -21,10 +27,11 @@ export async function placeOrder(data: PlaceOrderPayload): Promise<Order> {
     delivery_type: data.delivery_type || "HOSTEL_BATCH",
     hostel_block: data.hostel_block || null,
     tip_amount: data.tip_amount ?? 0,
-    restaurant_latitude: data.restaurant_latitude ?? 18.52043,
-    restaurant_longitude: data.restaurant_longitude ?? 73.856743,
+    restaurant_latitude: data.restaurant_latitude ?? CANTEEN_DEFAULT_LAT,
+    restaurant_longitude: data.restaurant_longitude ?? CANTEEN_DEFAULT_LNG,
     latitude: data.latitude ?? null,
     longitude: data.longitude ?? null,
+    delivery_address: data.delivery_address ?? null,
     coupon_code: data.coupon_code || null,
     discount_amount: data.discount_amount ?? 0,
     fulfillment_mode:
@@ -256,10 +263,10 @@ export async function getDeliveryLocation(orderId: string): Promise<TrackingLoca
           if (cached) {
             return {
               status: cached.status || "Accepted",
-              restaurant_latitude: cached.restaurant?.latitude || cached.restaurant_info?.latitude || cached.restaurant_latitude || 18.4485,
-              restaurant_longitude: cached.restaurant?.longitude || cached.restaurant_info?.longitude || cached.restaurant_longitude || 73.8242,
-              customer_latitude: cached.latitude || 18.4482,
-              customer_longitude: cached.longitude || 73.8260,
+              restaurant_latitude: cached.restaurant?.latitude || cached.restaurant_info?.latitude || cached.restaurant_latitude || CANTEEN_DEFAULT_LAT,
+              restaurant_longitude: cached.restaurant?.longitude || cached.restaurant_info?.longitude || cached.restaurant_longitude || CANTEEN_DEFAULT_LNG,
+              customer_latitude: cached.latitude || CAMPUS_DROP_DEFAULT_LAT,
+              customer_longitude: cached.longitude || CAMPUS_DROP_DEFAULT_LNG,
               partner_latitude: cached.delivery_partner?.latitude ?? null,
               partner_longitude: cached.delivery_partner?.longitude ?? null,
               restaurant_name: cached.restaurant?.name || cached.restaurant_info?.name || cached.restaurant_name || "Zeal Campus Eatery",

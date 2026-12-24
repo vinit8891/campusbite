@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ROUTES } from "@/lib/routes";
+import { CANTEEN_DEFAULT_LAT, CANTEEN_DEFAULT_LNG } from "@/lib/campusConfig";
 
 import {
   AuthHttpError,
@@ -34,8 +35,8 @@ export default function RestaurantForm({ initialData }: Props) {
     delivery_time: initialData?.delivery_time || "30 min",
     distance: initialData?.distance || "2 km",
     image: initialData?.image || "/images/restaurants/default.jpg",
-    latitude: initialData?.latitude ?? 18.52043,
-    longitude: initialData?.longitude ?? 73.856743,
+    latitude: initialData?.latitude ?? CANTEEN_DEFAULT_LAT,
+    longitude: initialData?.longitude ?? CANTEEN_DEFAULT_LNG,
   });
 
   const [loading, setLoading] = useState(false);

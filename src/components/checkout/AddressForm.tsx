@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { useCheckout } from "@/context/CheckoutContext";
 import { useAuth } from "@/context/AuthContext";
 import { useCart } from "@/context/CartContext";
+import { CAMPUS_HOSTEL_BENCHMARKS, toGeoPoint } from "@/lib/campusConfig";
 
 // Backwards compatibility export
 export const ZEAL_CAMPUS_SPOTS = [
@@ -69,15 +70,7 @@ export default function AddressForm() {
       const lat = coords.latitude;
       const lng = coords.longitude;
 
-      const CAMPUS_BENCHMARKS = [
-        { name: "Hostel Block A", lat: 18.4485, lng: 73.8267 },
-        { name: "Boys Hostel 1 Gate", lat: 18.4482, lng: 73.8265 },
-        { name: "Boys Hostel 2 Gate", lat: 18.4488, lng: 73.8270 },
-        { name: "Girls Hostel Reception", lat: 18.4475, lng: 73.8258 },
-        { name: "Central Library Porch", lat: 18.4490, lng: 73.8260 },
-        { name: "Engineering Building Front", lat: 18.4495, lng: 73.8265 },
-        { name: "Zeal Polytechnic Lawn", lat: 18.4480, lng: 73.8275 },
-      ];
+      const CAMPUS_BENCHMARKS = CAMPUS_HOSTEL_BENCHMARKS;
 
       let closestSpot = CAMPUS_BENCHMARKS[0].name;
       let minDistance = Number.MAX_VALUE;
@@ -102,6 +95,7 @@ export default function AddressForm() {
         hostel_block: assignedBuilding,
         latitude: lat,
         longitude: lng,
+        geo_point: toGeoPoint(lat, lng),
         landmark: prev.landmark || `Near ${closestSpot}`,
       }));
 

@@ -12,6 +12,11 @@ import React, {
 import { toast } from "sonner";
 import { useCheckout } from "@/context/CheckoutContext";
 import { requestGeolocation } from "@/hooks/useUserLocation";
+import {
+  CAMPUS_DROP_DEFAULT_LAT,
+  CAMPUS_DROP_DEFAULT_LNG,
+  CAMPUS_HOSTEL_BENCHMARKS,
+} from "@/lib/campusConfig";
 
 export type AddressTag = "home" | "hostel" | "college" | "other";
 export type AddressType = AddressTag; // Backwards compatibility alias
@@ -47,8 +52,8 @@ export const CAMPUS_PRESETS: CampusLocationPreset[] = [
     tag: "Boys Hostel (Wing A & B)",
     category: "hostel_boys",
     icon: "🏢",
-    lat: 18.4482,
-    lng: 73.826,
+    lat: CAMPUS_DROP_DEFAULT_LAT,
+    lng: CAMPUS_DROP_DEFAULT_LNG,
   },
   {
     id: "hostel-b",
@@ -56,8 +61,8 @@ export const CAMPUS_PRESETS: CampusLocationPreset[] = [
     tag: "Boys Hostel (Wing C & D)",
     category: "hostel_boys",
     icon: "🏢",
-    lat: 18.4489,
-    lng: 73.8262,
+    lat: CAMPUS_HOSTEL_BENCHMARKS[2].lat,
+    lng: CAMPUS_HOSTEL_BENCHMARKS[2].lng,
   },
   {
     id: "hostel-c",
@@ -65,8 +70,8 @@ export const CAMPUS_PRESETS: CampusLocationPreset[] = [
     tag: "Girls Hostel & PG Wing",
     category: "hostel_girls",
     icon: "🌸",
-    lat: 18.4478,
-    lng: 73.8271,
+    lat: CAMPUS_HOSTEL_BENCHMARKS[3].lat,
+    lng: CAMPUS_HOSTEL_BENCHMARKS[3].lng,
   },
   {
     id: "library",
@@ -74,8 +79,8 @@ export const CAMPUS_PRESETS: CampusLocationPreset[] = [
     tag: "Academic Complex (Ground Floor Lobby)",
     category: "academic",
     icon: "📚",
-    lat: 18.4492,
-    lng: 73.8258,
+    lat: CAMPUS_HOSTEL_BENCHMARKS[4].lat,
+    lng: CAMPUS_HOSTEL_BENCHMARKS[4].lng,
   },
   {
     id: "canteen",
@@ -83,8 +88,8 @@ export const CAMPUS_PRESETS: CampusLocationPreset[] = [
     tag: "Central Food Court & Mess",
     category: "canteen",
     icon: "🍽️",
-    lat: 18.4486,
-    lng: 73.8266,
+    lat: CAMPUS_HOSTEL_BENCHMARKS[0].lat,
+    lng: CAMPUS_HOSTEL_BENCHMARKS[0].lng,
   },
   {
     id: "gate",
@@ -92,8 +97,8 @@ export const CAMPUS_PRESETS: CampusLocationPreset[] = [
     tag: "Campus Entrance & Visitor Security",
     category: "gate",
     icon: "🚀",
-    lat: 18.447,
-    lng: 73.8275,
+    lat: CAMPUS_HOSTEL_BENCHMARKS[6].lat,
+    lng: CAMPUS_HOSTEL_BENCHMARKS[6].lng,
   },
 ];
 
@@ -252,16 +257,16 @@ const DEFAULT_ACTIVE_ADDRESS: DeliveryAddress = {
   buildingOrSociety: "Hostel Block A",
   areaOrLandmark: "Campus Wing A",
   city: "Pune",
-  lat: 18.4482,
-  lng: 73.826,
+  lat: CAMPUS_DROP_DEFAULT_LAT,
+  lng: CAMPUS_DROP_DEFAULT_LNG,
   isDefault: true,
 };
 
 const DEFAULT_LOCATION_STATE: LocationState = {
   hostel: DEFAULT_ACTIVE_ADDRESS.buildingOrSociety,
   room: DEFAULT_ACTIVE_ADDRESS.roomOrFlat,
-  latitude: DEFAULT_ACTIVE_ADDRESS.lat ?? 18.4482,
-  longitude: DEFAULT_ACTIVE_ADDRESS.lng ?? 73.826,
+  latitude: DEFAULT_ACTIVE_ADDRESS.lat ?? CAMPUS_DROP_DEFAULT_LAT,
+  longitude: DEFAULT_ACTIVE_ADDRESS.lng ?? CAMPUS_DROP_DEFAULT_LNG,
   isGpsDetected: false,
 };
 
@@ -507,8 +512,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
             buildingOrSociety: "Hostel Block A",
             areaOrLandmark: "Campus Wing A",
             city: "Pune",
-            lat: 18.4482,
-            lng: 73.826,
+            lat: CAMPUS_DROP_DEFAULT_LAT,
+            lng: CAMPUS_DROP_DEFAULT_LNG,
           };
 
           setActiveAddress(fallbackAddr, false);
@@ -558,8 +563,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
           buildingOrSociety: "Hostel Block A",
           areaOrLandmark: "Campus Wing A",
           city: "Pune",
-          lat: 18.4482,
-          lng: 73.826,
+          lat: CAMPUS_DROP_DEFAULT_LAT,
+          lng: CAMPUS_DROP_DEFAULT_LNG,
         };
 
         setActiveAddress(fallbackAddr, false);

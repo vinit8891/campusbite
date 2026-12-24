@@ -25,9 +25,9 @@ from app.payments.amounts import (
 
 def test_canonical_rates_and_constants():
     """Verify customer fees, courier wage constants, and milestones."""
-    # Customer fees unchanged
+    # Customer fees aligned with canonical pricingEngine.ts
     assert DELIVERY_FEE == 15.00
-    assert TECH_FEE_TIER_LOW == 5.00
+    assert TECH_FEE_TIER_LOW == 2.00
     assert TECH_FEE_TIER_HIGH == 3.00
 
     # Courier base and add-on payouts

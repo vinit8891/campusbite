@@ -8,6 +8,11 @@ import {
   ReactNode,
 } from "react";
 import type { DeliveryMode } from "@/lib/pricingEngine";
+import {
+  CANTEEN_DEFAULT_LAT,
+  CANTEEN_DEFAULT_LNG,
+  type GeoPoint,
+} from "@/lib/campusConfig";
 
 export type DeliveryType = DeliveryMode;
 
@@ -37,6 +42,7 @@ type CheckoutData = {
   // Google Maps GPS
   latitude: number | null;
   longitude: number | null;
+  geo_point?: GeoPoint | null;
 
   // Restaurant GPS
   restaurant_email: string;
@@ -70,10 +76,11 @@ const defaultCheckout: CheckoutData = {
 
   latitude: null,
   longitude: null,
+  geo_point: null,
 
   restaurant_email: "",
-  restaurant_latitude: 18.52043,
-  restaurant_longitude: 73.856743,
+  restaurant_latitude: CANTEEN_DEFAULT_LAT,
+  restaurant_longitude: CANTEEN_DEFAULT_LNG,
 };
 
 function normalizePaymentMethod(value: unknown): string {
@@ -132,9 +139,10 @@ export function CheckoutProvider({ children }: { children: ReactNode }) {
           tip_amount: Number(parsed.tip_amount || 0),
           latitude: parsed.latitude ?? null,
           longitude: parsed.longitude ?? null,
+          geo_point: parsed.geo_point ?? null,
           restaurant_email: parsed.restaurant_email || "",
-          restaurant_latitude: parsed.restaurant_latitude ?? 18.52043,
-          restaurant_longitude: parsed.restaurant_longitude ?? 73.856743,
+          restaurant_latitude: parsed.restaurant_latitude ?? CANTEEN_DEFAULT_LAT,
+          restaurant_longitude: parsed.restaurant_longitude ?? CANTEEN_DEFAULT_LNG,
         });
       } catch (error) {
         console.error("Invalid checkout data", error);

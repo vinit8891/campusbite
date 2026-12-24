@@ -58,6 +58,12 @@ from app.services.location_service import (
     get_courier_location_and_proximity,
 )
 from app.db.database import database
+from app.core.campus_config import (
+    CANTEEN_DEFAULT_LAT,
+    CANTEEN_DEFAULT_LNG,
+    build_geo_point,
+    is_valid_lat_lng,
+)
 from app.core.logging import get_logger
 from app.core.sanitize import sanitize_email, sanitize_search_query
 from app.models.delivery_partner import (
@@ -654,6 +660,35 @@ async def add_order(
                 detail=f"Order amount mismatch (client: {client_total}, calculated: {authoritative_total}).",
             )
 
+    # Normalize & persist optional GeoJSON geo_point ([longitude, latitude]) on delivery_address
+    raw_lat = data.get("latitude")
+    raw_lng = data.get("longitude")
+    delivery_addr = data.get("delivery_address")
+    if isinstance(delivery_addr, dict):
+        gp = delivery_addr.get("geo_point")
+        if isinstance(gp, dict) and gp.get("type") == "Point" and isinstance(gp.get("coordinates"), list) and len(gp["coordinates"]) == 2:
+            gp_lng, gp_lat = gp["coordinates"][0], gp["coordinates"][1]
+            if not is_valid_lat_lng(gp_lat, gp_lng):
+                raise HTTPException(status_code=400, detail="Invalid geo_point coordinates.")
+            delivery_addr["geo_point"] = {"type": "Point", "coordinates": [float(gp_lng), float(gp_lat)]}
+            if raw_lat is None or raw_lng is None:
+                data["latitude"] = float(gp_lat)
+                data["longitude"] = float(gp_lng)
+        elif raw_lat is not None and raw_lng is not None:
+            built = build_geo_point(raw_lat, raw_lng)
+            if not built:
+                raise HTTPException(status_code=400, detail="Invalid latitude/longitude coordinates.")
+            delivery_addr["geo_point"] = built
+        data["delivery_address"] = delivery_addr
+    elif raw_lat is not None or raw_lng is not None:
+        built = build_geo_point(raw_lat, raw_lng)
+        if not built:
+            raise HTTPException(status_code=400, detail="Invalid latitude/longitude coordinates.")
+        data["delivery_address"] = {
+            "building": data.get("hostel_block"),
+            "geo_point": built,
+        }
+
     # Store authoritative financial breakdown on the order document
     data["base_items_subtotal"] = base_items_subtotal
     data["food_subtotal"] = base_items_subtotal
@@ -1205,8 +1240,8 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
                     "address": rest_doc.get("address") or rest_doc.get("stall_location", "Zeal Campus Grounds"),
                     "stall_location": rest_doc.get("stall_location"),
                     "phone": rest_doc.get("phone") or rest_doc.get("mobile"),
-                    "latitude": rest_doc.get("latitude") or 18.4485,
-                    "longitude": rest_doc.get("longitude") or 73.8242,
+                    "latitude": rest_doc.get("latitude") or CANTEEN_DEFAULT_LAT,
+                    "longitude": rest_doc.get("longitude") or CANTEEN_DEFAULT_LNG,
                 }
         except Exception:
             pass
@@ -1220,8 +1255,8 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
                     "address": rest_doc.get("address") or rest_doc.get("stall_location", "Zeal Campus Grounds"),
                     "stall_location": rest_doc.get("stall_location"),
                     "phone": rest_doc.get("phone") or rest_doc.get("mobile"),
-                    "latitude": rest_doc.get("latitude") or 18.4485,
-                    "longitude": rest_doc.get("longitude") or 73.8242,
+                    "latitude": rest_doc.get("latitude") or CANTEEN_DEFAULT_LAT,
+                    "longitude": rest_doc.get("longitude") or CANTEEN_DEFAULT_LNG,
                 }
         except Exception:
             pass
@@ -1232,8 +1267,8 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
             "address": order.get("restaurant_address") or order.get("stall_location", "Zeal Campus Grounds"),
             "stall_location": order.get("stall_location"),
             "phone": order.get("restaurant_phone"),
-            "latitude": order.get("restaurant_latitude") or 18.4485,
-            "longitude": order.get("restaurant_longitude") or 73.8242,
+            "latitude": order.get("restaurant_latitude") or CANTEEN_DEFAULT_LAT,
+            "longitude": order.get("restaurant_longitude") or CANTEEN_DEFAULT_LNG,
         }
     return restaurant_data
 
@@ -1273,8 +1308,8 @@ async def get_location(
         "partner_longitude": partner.get("longitude"),
         "customer_latitude": order.get("latitude"),
         "customer_longitude": order.get("longitude"),
-        "restaurant_latitude": rest_data.get("latitude") or order.get("restaurant_latitude") or 18.4485,
-        "restaurant_longitude": rest_data.get("longitude") or order.get("restaurant_longitude") or 73.8242,
+        "restaurant_latitude": rest_data.get("latitude") or order.get("restaurant_latitude") or CANTEEN_DEFAULT_LAT,
+        "restaurant_longitude": rest_data.get("longitude") or order.get("restaurant_longitude") or CANTEEN_DEFAULT_LNG,
         "restaurant_name": rest_data.get("name") or order.get("restaurant_name", "Campus Canteen"),
         "restaurant_address": rest_data.get("address"),
         "restaurant_phone": rest_data.get("phone"),
@@ -1651,9 +1686,9 @@ async def fetch_order(
     order["restaurant_info"] = restaurant_data
     order["restaurant_name"] = restaurant_data.get("name", order.get("restaurant_name", "Campus Canteen"))
     if not order.get("restaurant_latitude"):
-        order["restaurant_latitude"] = restaurant_data.get("latitude", 18.4485)
+        order["restaurant_latitude"] = restaurant_data.get("latitude", CANTEEN_DEFAULT_LAT)
     if not order.get("restaurant_longitude"):
-        order["restaurant_longitude"] = restaurant_data.get("longitude", 73.8242)
+        order["restaurant_longitude"] = restaurant_data.get("longitude", CANTEEN_DEFAULT_LNG)
 
     response = _public_order(order)
     # Restrict delivery_otp strictly to owning CUSTOMER and ADMIN (never DELIVERY_PARTNER or RESTAURANT_OWNER)

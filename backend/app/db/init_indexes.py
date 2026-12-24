@@ -78,6 +78,7 @@ async def ensure_database_indexes(db: Any = None) -> None:
         await _safe_create_index(orders, [("customer_id", 1), ("created_at", -1)])
         await _safe_create_index(orders, [("status", 1), ("created_at", -1)])
         await _safe_create_index(orders, [("razorpay_order_id", 1)], sparse=True)
+        await _safe_create_index(orders, [("delivery_address.geo_point", "2dsphere")], sparse=True)
 
     # 2. Settlements collection: quick lookup for vendor portal & admin sheets
     if settlements is not None:

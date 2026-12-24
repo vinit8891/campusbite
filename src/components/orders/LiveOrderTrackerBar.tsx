@@ -26,7 +26,10 @@ export function isRestrictedPath(pathname: string): boolean {
     isPortalOrAuth("/reset-password") ||
     pathname === "/checkout" ||
     pathname.startsWith("/checkout/") ||
+    pathname === "/orders" ||
     pathname.startsWith("/orders/") ||
+    pathname === "/my-orders" ||
+    pathname.startsWith("/my-orders/") ||
     pathname.startsWith("/track-order/")
   );
 }
