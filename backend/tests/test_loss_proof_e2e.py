@@ -85,7 +85,7 @@ def courier_auth_headers():
 # ==============================================================================
 
 def test_subtotal_validation_rejects_delivery_below_35_with_400(client, customer_auth_headers):
-    """Delivery orders with subtotal < ₹35 must be rejected with HTTP 400."""
+    """Streamlined pricingEngine allows small delivery orders (no ₹35 blocker) with ₹15 delivery + ₹3 platform fee."""
     payload = {
         "restaurant_email": "canteen@campus.in",
         "customer_name": "Smoke Student",
@@ -98,28 +98,27 @@ def test_subtotal_validation_rejects_delivery_below_35_with_400(client, customer
         "items": [
             {"id": "tea_1", "name": "Cutting Chai", "price": 20.0, "quantity": 1}
         ],
-        "total": 41.0,  # 20 + 1.0 GST + 15 delivery + 5 tech fee = 41.0
+        # base 20 -> calibrated 25, GST 1.25, delivery 15, platform 3 = 44.25 -> COD 44.0
+        "total": 44.0,
     }
 
-    resp = client.post("/orders", json=payload, headers=customer_auth_headers)
-    assert resp.status_code == 400
-    assert "Minimum delivery subtotal is ₹35.00" in resp.json()["detail"]
+    test_oid = str(ObjectId())
+    with patch("app.routes.order.database") as mock_db, \
+         patch("app.routes.order.create_order", AsyncMock(return_value=test_oid)) as mock_create, \
+         patch("app.routes.order.schedule_notification", MagicMock()):
+        mock_db["menu"].find_one = AsyncMock(return_value={
+            "_id": "tea_1", "name": "Cutting Chai", "price": 20.0, "available": True
+        })
+        resp = client.post("/orders", json=payload, headers=customer_auth_headers)
+        assert resp.status_code == 200, resp.text
+        created = mock_create.call_args[0][0]
+        assert created["delivery_fee"] == 15.0
+        assert created["platform_fee"] == 3.0
+        assert created["total_amount"] == 44.0
 
 
 def test_subtotal_validation_allows_takeaway_below_35(client, customer_auth_headers):
-    """Counter Takeaway orders with subtotal < ₹35 are exempt from the minimum barrier."""
-    # Counter price ₹20 -> Calibrated app subtotal = ceil(20 / 0.82) = 25.0 (< 35)
-    pricing = calculate_order_amounts(
-        items=[{"id": "tea_1", "name": "Cutting Chai", "price": 20.0, "quantity": 1}],
-        delivery_type="COUNTER_TAKEAWAY",
-        payment_method="COD",
-    )
-    assert pricing["app_subtotal"] == 25.0
-    assert pricing["is_below_min_delivery"] is False
-    assert pricing["delivery_fee"] == 0.00
-    assert pricing["platform_fee"] == 5.00
-    assert pricing["total_payable"] == 31.00  # 25 + 1.25 GST + 5.0 fee = 31.25 -> COD rounded 31.0
-
+    """Counter Takeaway orders with subtotal < ₹35 are exempt and use ₹0 delivery / ₹2 platform fee (pricingEngine.ts)."""
     payload = {
         "restaurant_email": "canteen@campus.in",
         "customer_name": "Smoke Student",
@@ -131,19 +130,24 @@ def test_subtotal_validation_allows_takeaway_below_35(client, customer_auth_head
         "items": [
             {"id": "tea_1", "name": "Cutting Chai", "price": 20.0, "quantity": 1}
         ],
-        "total": 31.0,
+        # base 20 -> calibrated 25, GST 1.25, delivery 0, platform 2 = 28.25 -> COD 28.0
+        "total": 28.0,
     }
 
     test_oid = str(ObjectId())
 
-    with patch("app.routes.order.create_order", AsyncMock(return_value=test_oid)), \
+    with patch("app.routes.order.database") as mock_db, \
+         patch("app.routes.order.create_order", AsyncMock(return_value=test_oid)), \
          patch("app.routes.order.schedule_notification", MagicMock()):
+        mock_db["menu"].find_one = AsyncMock(return_value={
+            "_id": "tea_1", "name": "Cutting Chai", "price": 20.0, "available": True
+        })
         resp = client.post("/orders", json=payload, headers=customer_auth_headers)
-        assert resp.status_code == 200
+        assert resp.status_code == 200, resp.text
         data = resp.json()
         assert data["message"] == "Order placed successfully"
         assert data["id"] == test_oid
-        assert data["total"] == 31.0
+        assert data["total"] == 28.0
 
 
 # ==============================================================================

@@ -1,13 +1,38 @@
 export const RESTAURANT_COMMISSION_RATE = 0.18;
 export const COMMISSION_RATE = 0.18; // 18% Platform Take-Rate
 export const GST_RATE = 0.05;         // 5% Food GST
+export const FOOD_GST_RATE = 0.05;
 
 export const PLATFORM_FEE_DELIVERY = 3.00;
 export const PLATFORM_FEE_TAKEAWAY = 2.00;
 export const PLATFORM_FEE_STANDARD = 3.00;
 export const PLATFORM_FEE_SMALL_CART = 3.00;
+export const PLATFORM_FEE_LOW = 2.00;
+export const PLATFORM_FEE_HIGH = 3.00;
 export const SMALL_CART_THRESHOLD = 50.00;
-export const MIN_DELIVERY_SUBTOTAL = 35.00;
+export const MIN_DELIVERY_SUBTOTAL = 0.00; // No cart minimum blocker in streamlined engine
+
+export const RIDER_BASE_PAYOUT = 20.00;
+export const RIDER_BATCH_ADDON_PAYOUT = 14.00;
+export const LARGE_CART_THRESHOLD = 150.00;
+export const LARGE_CART_RIDER_BONUS = 5.00;
+export const NIGHT_SURGE_FEE = 10.00;
+
+/**
+ * Returns the authoritative student-facing unit price for an order line item
+ * without double-marking up already calibrated historical order items.
+ */
+export function resolveOrderLineUnitPrice(item: {
+  price?: number;
+  unit_price?: number;
+  base_price?: number;
+  is_calibrated_price?: boolean;
+}): number {
+  if (item.unit_price != null && !isNaN(Number(item.unit_price))) {
+    return Number(item.unit_price);
+  }
+  return Number(item.price || 0);
+}
 
 export const TECH_FEE_DELIVERY = 3.0; // Streamlined delivery tech fee
 export const TECH_FEE_TAKEAWAY = 2.0; // Streamlined takeaway tech fee

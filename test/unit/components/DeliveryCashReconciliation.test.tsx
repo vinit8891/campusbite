@@ -39,6 +39,7 @@ describe("DeliveryCashReconciliation", () => {
     const user = userEvent.setup();
     const onRemitSuccess = vi.fn();
 
+    localStorage.setItem("deliveryToken", "test-rider-jwt");
     localStorage.setItem(
       "cb_cih_default",
       JSON.stringify({
@@ -61,7 +62,10 @@ describe("DeliveryCashReconciliation", () => {
     expect(screen.getByText("Remit Dues to CampusBite")).toBeInTheDocument();
     expect(screen.getByText("9404125117-2@ybl")).toBeInTheDocument();
 
-    const confirmBtn = screen.getByRole("button", { name: /confirm remitted ₹440\.00/i });
+    const utrInput = screen.getByLabelText(/UPI Transaction \/ UTR Reference/i);
+    await user.type(utrInput, "432198765432");
+
+    const confirmBtn = screen.getByRole("button", { name: /submit remittance ₹440\.00/i });
     await user.click(confirmBtn);
 
     await waitFor(() => {

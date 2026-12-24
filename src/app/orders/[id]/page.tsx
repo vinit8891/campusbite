@@ -15,6 +15,7 @@ import { ROUTES, restaurantDetailsPath } from "@/lib/routes";
 import OrderTimeline from "@/components/orders/OrderTimeline";
 import { OrderTrackingMap } from "@/components/orders/OrderTrackingMap";
 import { BillBreakdown } from "@/components/orders/BillBreakdown";
+import { resolveOrderLineUnitPrice } from "@/lib/pricingEngine";
 import { formatINR } from "@/lib/formatters";
 
 const ReviewModal = dynamic(
@@ -525,7 +526,9 @@ export default function OrderTrackingAndDetailsPage() {
 
           <div className="divide-y divide-stone-100">
             {items.map((item, idx) => {
-              const itemPrice = Number(item.price || 0);
+              const itemPrice = resolveOrderLineUnitPrice(
+                item as { price?: number; unit_price?: number; base_price?: number; is_calibrated_price?: boolean }
+              );
               const itemTotal = itemPrice * (item.quantity || 1);
 
               return (

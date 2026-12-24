@@ -36,11 +36,11 @@ import {
 
 describe("orderPricing and pricingEngine thresholds & calculations", () => {
   it("exports canonical threshold and dynamic platform fee constants with correct values", () => {
-    expect(MIN_DELIVERY_SUBTOTAL).toBe(35.0);
+    expect(MIN_DELIVERY_SUBTOTAL).toBe(0.0);
     expect(SMALL_CART_THRESHOLD).toBe(50.0);
     expect(PLATFORM_FEE_STANDARD).toBe(3.0);
-    expect(PLATFORM_FEE_SMALL_CART).toBe(5.0);
-    expect(ENGINE_MIN_DELIVERY).toBe(35.0);
+    expect(PLATFORM_FEE_SMALL_CART).toBe(3.0);
+    expect(ENGINE_MIN_DELIVERY).toBe(0.0);
     expect(ENGINE_SMALL_CART_THRESHOLD).toBe(50.0);
     expect(ENGINE_PLATFORM_FEE_STANDARD).toBe(3.0);
     expect(ENGINE_PLATFORM_FEE_SMALL_CART).toBe(3.0);

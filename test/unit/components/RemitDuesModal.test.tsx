@@ -18,7 +18,7 @@ describe("RemitDuesModal Component", () => {
     expect(screen.getByText(/Full Due \(₹350.00\)/i)).toBeInTheDocument();
     expect(screen.getByText("₹200")).toBeInTheDocument();
 
-    expect(screen.getByRole("button", { name: /Confirm Remitted ₹350.00/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Submit Remittance ₹350.00/i })).toBeInTheDocument();
   });
 
   it("updates amount and submit button when clicking preset pill", () => {
@@ -36,7 +36,7 @@ describe("RemitDuesModal Component", () => {
     const input = screen.getByLabelText(/Amount to Remit/i) as HTMLInputElement;
     expect(input.value).toBe("200.00");
 
-    expect(screen.getByRole("button", { name: /Confirm Remitted ₹200.00/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Submit Remittance ₹200.00/i })).toBeInTheDocument();
   });
 
   it("calculates net dues from courier object props", () => {
@@ -73,7 +73,7 @@ describe("RemitDuesModal Component", () => {
     expect(screen.getByText("Full Due (₹699.25)")).toBeInTheDocument();
     expect(screen.getByText("Current Net Dues: ₹699.25")).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: /Confirm Remitted ₹699.25/i })
+      screen.getByRole("button", { name: /Submit Remittance ₹699.25/i })
     ).toBeInTheDocument();
   });
 

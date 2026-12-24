@@ -244,8 +244,19 @@ export async function approveRiderRemittance(
 }> {
   const generatedUtr = utr || `UPI/${Date.now()}`;
 
-  // 1. Sync local storage CIH balance immediately
-  const recon = remitRiderDues(riderId, amount, generatedUtr);
+  // Call backend API FIRST; only sync local state on genuine success (never fake success on failure)
+  const res = await authJson<{
+    success: boolean;
+    message: string;
+    net_cash_due?: number;
+    is_locked?: boolean;
+    excess_amount?: number;
+    status?: string;
+  }>(`/admin/riders/${encodeURIComponent(riderId)}/remittance/approve`, {
+    ...ADMIN_JSON,
+    method: "POST",
+    body: JSON.stringify({ amount, utr: generatedUtr }),
+  });
 
   if (typeof window !== "undefined") {
     try {
@@ -254,48 +265,21 @@ export async function approveRiderRemittance(
       const existing = raw ? JSON.parse(raw) : [];
       existing.unshift({
         rider_id: riderId,
-        amount: amount ?? recon.total_remitted,
+        amount: amount ?? res.net_cash_due ?? 0,
         utr: generatedUtr,
         approved_at: new Date().toISOString(),
         status: "APPROVED",
       });
       localStorage.setItem(remitKey, JSON.stringify(existing));
-    } catch (_) {}
+    } catch {
+      // ignore localStorage quota errors
+    }
 
     window.dispatchEvent(new Event("admin_settlement_changed"));
     window.dispatchEvent(new Event("delivery_state_changed"));
   }
 
-  // 2. Call backend API with silent fallback
-  try {
-    return await authJson<{
-      success: boolean;
-      message: string;
-      net_cash_due?: number;
-      is_locked?: boolean;
-      excess_amount?: number;
-      status?: string;
-    }>(`/admin/riders/${encodeURIComponent(riderId)}/remittance/approve`, {
-      ...ADMIN_JSON,
-      method: "POST",
-      body: JSON.stringify({ amount, utr: generatedUtr }),
-    });
-  } catch (_) {
-    const isLocked = recon.net_cash_due >= 500.0;
-    const status = isLocked
-      ? "LOCKED"
-      : recon.net_cash_due >= 400.0
-      ? "APPROACHING_LIMIT"
-      : "ACTIVE";
-    return {
-      success: true,
-      message: `Remittance of ₹${(amount ?? recon.net_cash_due).toFixed(2)} approved (UTR: ${generatedUtr}). Rider unlocked.`,
-      net_cash_due: recon.net_cash_due,
-      is_locked: isLocked,
-      excess_amount: recon.excess_amount,
-      status,
-    };
-  }
+  return res;
 }
 
 /**
@@ -335,7 +319,19 @@ export async function recordCanteenSettlementAdmin(payload: {
     settlement_date: dateStr,
   };
 
-  // 1. Save in local storage
+  // Call backend API FIRST; never fake success in localStorage on API error
+  const res = await authJson<{ success: boolean; message: string }>(
+    "/admin/canteen-settlements",
+    {
+      ...ADMIN_JSON,
+      method: "POST",
+      body: JSON.stringify({
+        ...payload,
+        settlement_date: dateStr,
+      }),
+    }
+  );
+
   if (typeof window !== "undefined") {
     try {
       const key = `cb_canteen_settlements`;
@@ -351,28 +347,12 @@ export async function recordCanteenSettlementAdmin(payload: {
       filtered.unshift(record);
       localStorage.setItem(key, JSON.stringify(filtered));
       window.dispatchEvent(new Event("admin_settlement_changed"));
-    } catch (_) {}
+    } catch {
+      // ignore localStorage quota errors
+    }
   }
 
-  // 2. Call backend API with silent fallback
-  try {
-    return await authJson<{ success: boolean; message: string }>(
-      "/admin/canteen-settlements",
-      {
-        ...ADMIN_JSON,
-        method: "POST",
-        body: JSON.stringify({
-          ...payload,
-          settlement_date: dateStr,
-        }),
-      }
-    );
-  } catch (_) {
-    return {
-      success: true,
-      message: `Daily UPI settlement recorded for ${payload.restaurant_name}`,
-    };
-  }
+  return res;
 }
 
 /**
@@ -1014,29 +994,16 @@ export async function markCanteenSettlementPaidAdmin(
     }
   };
 
-  try {
-    const res = await authJson<{ success: boolean; message: string; settlement?: unknown }>(
-      `/admin/settlements/canteens/${encodeURIComponent(canteenId)}/mark-paid`,
-      {
-        ...ADMIN_JSON,
-        method: "POST",
-        body: JSON.stringify(payload || {}),
-      }
-    );
-    syncLocal();
-    return res;
-  } catch (_) {
-    syncLocal();
-    return await recordCanteenSettlementAdmin({
-      restaurant_email: payload?.restaurant_email || canteenId,
-      restaurant_name: payload?.restaurant_name || canteenId,
-      upi_id: payload?.upi_id || "",
-      amount: payload?.amount || 0,
-      orders_count: payload?.orders_count || 0,
-      settlement_date: payload?.date,
-      transaction_ref: payload?.transaction_ref,
-    });
-  }
+  const res = await authJson<{ success: boolean; message: string; settlement?: unknown }>(
+    `/admin/settlements/canteens/${encodeURIComponent(canteenId)}/mark-paid`,
+    {
+      ...ADMIN_JSON,
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }
+  );
+  syncLocal();
+  return res;
 }
 
 export async function fetchAdminCurrentDisbursalBatches(): Promise<AdminCurrentDisbursalBatchesResponse | null> {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   ShieldCheck,
   Store,
@@ -37,6 +37,8 @@ import {
   getPendingVerifications,
   submitVerificationDecision,
 } from "@/services/partnerOnboardingService";
+import { getTokenForRole } from "@/lib/authTokens";
+import { API_URL } from "@/services/apiConfig";
 
 type FilterTab =
   | "all"
@@ -55,12 +57,26 @@ const DEFAULT_COUNTS = {
   externals: 0,
 };
 
+const rewriteLegacyKycPath = (url: string): string => {
+  if (!url) return "";
+  if (url.startsWith("/uploads/kyc/")) {
+    return `/api${url}`;
+  }
+  return url.replace(/\/uploads\/kyc\//, "/api/uploads/kyc/");
+};
+
 const resolveDocUrl = (url?: string) => {
   if (!url) return '';
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  const baseUrl = (process.env.NEXT_PUBLIC_API_URL || '').replace(/\/$/, '');
-  return `${baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
+  const normalized = rewriteLegacyKycPath(url.trim());
+  if (normalized.startsWith('http://') || normalized.startsWith('https://')) {
+    return normalized;
+  }
+  const baseUrl = (API_URL || '').replace(/\/$/, '');
+  return `${baseUrl}${normalized.startsWith('/') ? '' : '/'}${normalized}`;
 };
+
+const isProtectedKycUrl = (url: string): boolean =>
+  url.includes("/api/uploads/kyc/") || url.includes("/uploads/kyc/");
 
 export default function PartnerVerificationHub() {
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
@@ -79,6 +95,92 @@ export default function PartnerVerificationHub() {
   const [rejectionReason, setRejectionReason] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [previewMediaUrl, setPreviewMediaUrl] = useState<string | null>(null);
+  const [previewBlobUrl, setPreviewBlobUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+  const activeBlobUrlRef = useRef<string | null>(null);
+
+  const closePreview = () => {
+    if (activeBlobUrlRef.current) {
+      URL.revokeObjectURL(activeBlobUrlRef.current);
+      activeBlobUrlRef.current = null;
+    }
+    setPreviewBlobUrl(null);
+    setPreviewError(null);
+    setPreviewLoading(false);
+    setPreviewMediaUrl(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (activeBlobUrlRef.current) {
+        URL.revokeObjectURL(activeBlobUrlRef.current);
+        activeBlobUrlRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!previewMediaUrl) return;
+
+    const resolvedUrl = resolveDocUrl(previewMediaUrl);
+    if (!isProtectedKycUrl(resolvedUrl)) {
+      setPreviewBlobUrl(resolvedUrl);
+      setPreviewError(null);
+      setPreviewLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setPreviewLoading(true);
+    setPreviewError(null);
+    if (activeBlobUrlRef.current) {
+      URL.revokeObjectURL(activeBlobUrlRef.current);
+      activeBlobUrlRef.current = null;
+    }
+    setPreviewBlobUrl(null);
+
+    const token = getTokenForRole("admin");
+    const headers: Record<string, string> = {};
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+
+    fetch(resolvedUrl, { headers })
+      .then(async (res) => {
+        if (!res.ok) {
+          throw new Error(
+            res.status === 401 || res.status === 403
+              ? "Unauthorized to view this KYC document. Please sign in as Admin again."
+              : res.status === 404
+                ? "KYC document file was not found on the server."
+                : `Failed to load document (HTTP ${res.status}).`
+          );
+        }
+        return res.blob();
+      })
+      .then((blob) => {
+        if (cancelled) return;
+        const objectUrl = URL.createObjectURL(blob);
+        activeBlobUrlRef.current = objectUrl;
+        setPreviewBlobUrl(objectUrl);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setPreviewError(
+          err instanceof Error ? err.message : "Failed to load KYC document."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setPreviewLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [previewMediaUrl]);
 
   const fetchVerifications = async (tab: FilterTab = activeTab) => {
     setIsLoading(true);
@@ -88,12 +190,12 @@ export default function PartnerVerificationHub() {
       const resItems = Array.isArray((res as any)?.items)
         ? (res as any).items
         : [
-            ...((res as any)?.canteens || []),
-            ...((res as any)?.tiffins || []),
-            ...((res as any)?.stalls || []),
-            ...((res as any)?.students || []),
-            ...((res as any)?.externals || []),
-          ];
+          ...((res as any)?.canteens || []),
+          ...((res as any)?.tiffins || []),
+          ...((res as any)?.stalls || []),
+          ...((res as any)?.students || []),
+          ...((res as any)?.externals || []),
+        ];
 
       const safeCounts = {
         all:
@@ -179,8 +281,7 @@ export default function PartnerVerificationHub() {
         "APPROVE"
       );
       toast.success(
-        `✓ ${
-          item.business_name || item.full_name || (item as any).applicant_name
+        `✓ ${item.business_name || item.full_name || (item as any).applicant_name
         } approved and activated for orders!`
       );
       if (selectedItem?.id === item.id) {
@@ -353,19 +454,17 @@ export default function PartnerVerificationHub() {
               key={tab.id}
               type="button"
               onClick={() => setActiveTab(tab.id as FilterTab)}
-              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
-                isSelected
-                  ? "bg-stone-900 text-white shadow-sm"
-                  : "bg-stone-100 text-stone-600 hover:bg-stone-200 hover:text-stone-900"
-              }`}
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${isSelected
+                ? "bg-stone-900 text-white shadow-sm"
+                : "bg-stone-100 text-stone-600 hover:bg-stone-200 hover:text-stone-900"
+                }`}
             >
               <span>{tab.label}</span>
               <span
-                className={`text-[10px] px-1.5 py-0.2 rounded-full ${
-                  isSelected
-                    ? "bg-stone-700 text-white"
-                    : "bg-stone-200 text-stone-700"
-                }`}
+                className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected
+                  ? "bg-stone-700 text-white"
+                  : "bg-stone-200 text-stone-700"
+                  }`}
               >
                 {tab.count}
               </span>
@@ -556,138 +655,135 @@ export default function PartnerVerificationHub() {
 
               {(selectedItem.partner_type === "restaurant" ||
                 (selectedItem as any).partner_category === "RESTAURANT") && (
-                <>
-                  <div>
-                    <span className="text-stone-400 block">Campus Location</span>
-                    <span className="font-bold text-stone-900">
-                      {selectedItem.is_inside_campus
-                        ? "🏫 Inside Campus"
-                        : "📍 Off-Campus (2km)"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-stone-400 block">Address / Location</span>
-                    <span className="font-bold text-stone-900 block">
-                      {selectedItem.address ||
-                        selectedItem.address_or_stall_landmark ||
-                        (selectedItem as any).stall_location ||
-                        "N/A"}
-                    </span>
-                    {selectedItem.latitude != null &&
-                      selectedItem.longitude != null && (
-                        <a
-                          href={`https://maps.google.com/?q=${selectedItem.latitude},${selectedItem.longitude}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-orange-600 hover:text-orange-700 font-semibold underline mt-1"
-                        >
-                          <MapPin className="h-3 w-3" />
-                          <span>View on Google Maps</span>
-                        </a>
-                      )}
-                  </div>
-                  <div>
-                    <span className="text-stone-400 block">Bank Account Holder</span>
-                    <span className="font-bold text-stone-900">
-                      {selectedItem.bank_account_holder ||
-                        (selectedItem as any).bank_details?.account_holder ||
-                        "N/A"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-stone-400 block">Bank & IFSC</span>
-                    <span className="font-mono font-bold text-stone-900">
-                      {(selectedItem.bank_account_number ||
-                        (selectedItem as any).bank_details?.account_number ||
-                        "") +
-                        ((selectedItem.bank_ifsc_code ||
-                          (selectedItem as any).bank_details?.ifsc)
-                          ? ` (${
-                              selectedItem.bank_ifsc_code ||
-                              (selectedItem as any).bank_details?.ifsc
+                  <>
+                    <div>
+                      <span className="text-stone-400 block">Campus Location</span>
+                      <span className="font-bold text-stone-900">
+                        {selectedItem.is_inside_campus
+                          ? "🏫 Inside Campus"
+                          : "📍 Off-Campus (2km)"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-stone-400 block">Address / Location</span>
+                      <span className="font-bold text-stone-900 block">
+                        {selectedItem.address ||
+                          selectedItem.address_or_stall_landmark ||
+                          (selectedItem as any).stall_location ||
+                          "N/A"}
+                      </span>
+                      {selectedItem.latitude != null &&
+                        selectedItem.longitude != null && (
+                          <a
+                            href={`https://maps.google.com/?q=${selectedItem.latitude},${selectedItem.longitude}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] text-orange-600 hover:text-orange-700 font-semibold underline mt-1"
+                          >
+                            <MapPin className="h-3 w-3" />
+                            <span>View on Google Maps</span>
+                          </a>
+                        )}
+                    </div>
+                    <div>
+                      <span className="text-stone-400 block">Bank Account Holder</span>
+                      <span className="font-bold text-stone-900">
+                        {selectedItem.bank_account_holder ||
+                          (selectedItem as any).bank_details?.account_holder ||
+                          "N/A"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-stone-400 block">Bank & IFSC</span>
+                      <span className="font-mono font-bold text-stone-900">
+                        {(selectedItem.bank_account_number ||
+                          (selectedItem as any).bank_details?.account_number ||
+                          "") +
+                          ((selectedItem.bank_ifsc_code ||
+                            (selectedItem as any).bank_details?.ifsc)
+                            ? ` (${selectedItem.bank_ifsc_code ||
+                            (selectedItem as any).bank_details?.ifsc
                             })`
-                          : "")}
-                    </span>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <span className="text-stone-400 block">Daily 9PM Settlement UPI</span>
-                    <span className="font-mono font-bold text-emerald-700">
-                      {selectedItem.settlement_upi_id ||
-                        (selectedItem as any).upi_id ||
-                        "N/A"}
-                    </span>
-                  </div>
-                </>
-              )}
+                            : "")}
+                      </span>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="text-stone-400 block">Daily 9PM Settlement UPI</span>
+                      <span className="font-mono font-bold text-emerald-700">
+                        {selectedItem.settlement_upi_id ||
+                          (selectedItem as any).upi_id ||
+                          "N/A"}
+                      </span>
+                    </div>
+                  </>
+                )}
 
               {(selectedItem.partner_type === "courier" ||
                 (selectedItem as any).partner_category === "COURIER") && (
-                <>
-                  <div>
-                    <span className="text-stone-400 block">Transit Mode</span>
-                    <span className="font-bold text-stone-900">
-                      {selectedItem.transit_mode || "BICYCLE"}
-                      {selectedItem.vehicle_number
-                        ? ` (${selectedItem.vehicle_number})`
-                        : ""}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-stone-400 block">Emergency Contact</span>
-                    <span className="font-bold text-stone-900">
-                      {selectedItem.emergency_contact_phone || "N/A"}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-stone-400 block">Address / Location</span>
-                    <span className="font-bold text-stone-900 block">
-                      {selectedItem.address ||
-                        selectedItem.residence_address ||
-                        selectedItem.student_details?.residence_address ||
-                        selectedItem.student_details?.hostel_block ||
-                        selectedItem.hostel_block ||
-                        "N/A"}
-                    </span>
-                    {(selectedItem.latitude ??
-                      selectedItem.student_details?.latitude) != null &&
-                      (selectedItem.longitude ??
-                        selectedItem.student_details?.longitude) != null && (
-                        <a
-                          href={`https://maps.google.com/?q=${
-                            selectedItem.latitude ??
-                            selectedItem.student_details?.latitude
-                          },${
-                            selectedItem.longitude ??
-                            selectedItem.student_details?.longitude
-                          }`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[11px] text-emerald-600 hover:text-emerald-700 font-semibold underline mt-1"
-                        >
-                          <MapPin className="h-3 w-3" />
-                          <span>View on Google Maps</span>
-                        </a>
-                      )}
-                  </div>
-                  {selectedItem.student_details && (
+                  <>
                     <div>
-                      <span className="text-stone-400 block">Roll No & Year</span>
-                      <span className="font-mono font-bold text-stone-900">
-                        {selectedItem.student_details.roll_no} (
-                        {selectedItem.student_details.year})
+                      <span className="text-stone-400 block">Transit Mode</span>
+                      <span className="font-bold text-stone-900">
+                        {selectedItem.transit_mode || "BICYCLE"}
+                        {selectedItem.vehicle_number
+                          ? ` (${selectedItem.vehicle_number})`
+                          : ""}
                       </span>
                     </div>
-                  )}
-                  <div className="sm:col-span-2">
-                    <span className="text-stone-400 block">Instant Payout UPI</span>
-                    <span className="font-mono font-bold text-emerald-700">
-                      {selectedItem.payout_upi_id ||
-                        (selectedItem as any).upi_id ||
-                        "N/A"}
-                    </span>
-                  </div>
-                </>
-              )}
+                    <div>
+                      <span className="text-stone-400 block">Emergency Contact</span>
+                      <span className="font-bold text-stone-900">
+                        {selectedItem.emergency_contact_phone || "N/A"}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-stone-400 block">Address / Location</span>
+                      <span className="font-bold text-stone-900 block">
+                        {selectedItem.address ||
+                          selectedItem.residence_address ||
+                          selectedItem.student_details?.residence_address ||
+                          selectedItem.student_details?.hostel_block ||
+                          selectedItem.hostel_block ||
+                          "N/A"}
+                      </span>
+                      {(selectedItem.latitude ??
+                        selectedItem.student_details?.latitude) != null &&
+                        (selectedItem.longitude ??
+                          selectedItem.student_details?.longitude) != null && (
+                          <a
+                            href={`https://maps.google.com/?q=${selectedItem.latitude ??
+                              selectedItem.student_details?.latitude
+                              },${selectedItem.longitude ??
+                              selectedItem.student_details?.longitude
+                              }`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] text-emerald-600 hover:text-emerald-700 font-semibold underline mt-1"
+                          >
+                            <MapPin className="h-3 w-3" />
+                            <span>View on Google Maps</span>
+                          </a>
+                        )}
+                    </div>
+                    {selectedItem.student_details && (
+                      <div>
+                        <span className="text-stone-400 block">Roll No & Year</span>
+                        <span className="font-mono font-bold text-stone-900">
+                          {selectedItem.student_details.roll_no} (
+                          {selectedItem.student_details.year})
+                        </span>
+                      </div>
+                    )}
+                    <div className="sm:col-span-2">
+                      <span className="text-stone-400 block">Instant Payout UPI</span>
+                      <span className="font-mono font-bold text-emerald-700">
+                        {selectedItem.payout_upi_id ||
+                          (selectedItem as any).upi_id ||
+                          "N/A"}
+                      </span>
+                    </div>
+                  </>
+                )}
             </div>
 
             {/* Document Previews */}
@@ -844,7 +940,7 @@ export default function PartnerVerificationHub() {
           <div className="relative max-w-3xl w-full bg-stone-900 rounded-3xl overflow-hidden p-4 text-center shadow-2xl">
             <button
               type="button"
-              onClick={() => setPreviewMediaUrl(null)}
+              onClick={closePreview}
               className="absolute top-4 right-4 h-9 w-9 rounded-full bg-stone-800 hover:bg-stone-700 flex items-center justify-center text-white cursor-pointer z-10"
             >
               <X className="h-5 w-5" />
@@ -853,15 +949,27 @@ export default function PartnerVerificationHub() {
               {previewMediaUrl}
             </h4>
             <div className="bg-stone-950 rounded-2xl p-6 min-h-[300px] flex items-center justify-center">
-              {previewMediaUrl.toLowerCase().endsWith(".pdf") ? (
+              {previewLoading ? (
+                <div className="flex flex-col items-center gap-2 text-stone-300 text-xs">
+                  <RefreshCw className="h-6 w-6 animate-spin text-amber-400" />
+                  <span>Loading protected KYC document...</span>
+                </div>
+              ) : previewError ? (
+                <div className="flex flex-col items-center gap-2 text-rose-400 text-xs max-w-sm">
+                  <AlertTriangle className="h-7 w-7" />
+                  <p className="font-semibold">{previewError}</p>
+                </div>
+              ) : !previewBlobUrl ? (
+                <p className="text-stone-400 text-xs">Document unavailable.</p>
+              ) : previewMediaUrl.toLowerCase().endsWith(".pdf") ? (
                 <div className="w-full flex flex-col items-center space-y-3">
                   <iframe
-                    src={resolveDocUrl(previewMediaUrl)}
+                    src={previewBlobUrl}
                     title="KYC Document Preview"
                     className="w-full h-[65vh] rounded-lg border border-stone-800 bg-stone-900"
                   />
                   <a
-                    href={resolveDocUrl(previewMediaUrl)}
+                    href={previewBlobUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="text-orange-500 underline text-sm mt-2 block"
@@ -872,7 +980,7 @@ export default function PartnerVerificationHub() {
               ) : (
                 <div className="flex flex-col items-center justify-center w-full">
                   <img
-                    src={resolveDocUrl(previewMediaUrl)}
+                    src={previewBlobUrl}
                     alt="KYC Document Preview"
                     className="max-h-[75vh] w-auto max-w-full rounded-lg object-contain shadow-md"
                     onError={(e) => {
@@ -881,7 +989,7 @@ export default function PartnerVerificationHub() {
                     }}
                   />
                   <a
-                    href={resolveDocUrl(previewMediaUrl)}
+                    href={previewBlobUrl}
                     target="_blank"
                     rel="noreferrer"
                     className="text-orange-500 underline text-sm mt-2 block"

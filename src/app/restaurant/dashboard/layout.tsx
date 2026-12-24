@@ -24,6 +24,8 @@ import {
   getRestaurantOwnerEmail,
 } from "@/lib/authTokens";
 import { authJson } from "@/services/authFetch";
+import { getRestaurantByEmail } from "@/services/restaurantService";
+import { toast } from "sonner";
 import { usePolling } from "@/hooks/usePolling";
 import { PartnerAgreementModal } from "@/components/partner/PartnerAgreementModal";
 import { usePartnerAgreementGuard } from "@/hooks/partner/usePartnerAgreementGuard";
@@ -44,6 +46,8 @@ export default function RestaurantDashboardLayout({
   const pathname = usePathname();
 
   const [isStoreOpen, setIsStoreOpen] = useState(true);
+  const [restaurantId, setRestaurantId] = useState<string>("");
+  const [isTogglingStore, setIsTogglingStore] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [ownerEmail, setOwnerEmail] = useState("");
 
@@ -67,11 +71,18 @@ export default function RestaurantDashboardLayout({
     const email = getRestaurantOwnerEmail();
     if (email) {
       setOwnerEmail(email);
-    }
-
-    const savedStatus = localStorage.getItem("cb_restaurant_store_status");
-    if (savedStatus) {
-      setIsStoreOpen(savedStatus === "open");
+      void getRestaurantByEmail(email)
+        .then((rest) => {
+          if (!rest) return;
+          const id = rest._id || rest.id || "";
+          if (id) setRestaurantId(String(id));
+          if (typeof rest.is_accepting_orders === "boolean") {
+            setIsStoreOpen(rest.is_accepting_orders);
+          }
+        })
+        .catch(() => {
+          // Keep current state until next manual action or refresh
+        });
     }
   }, [router]);
 
@@ -98,17 +109,59 @@ export default function RestaurantDashboardLayout({
     runImmediately: true,
   });
 
-  const toggleStoreStatus = () => {
-    if (isStoreOpen) {
+  const toggleStoreStatus = async () => {
+    if (isTogglingStore) return;
+    const prevState = isStoreOpen;
+    const nextState = !prevState;
+
+    if (prevState) {
       const confirmPause = window.confirm(
         "Pause incoming orders? The kitchen will appear as 'Busy / Paused' to students."
       );
       if (!confirmPause) return;
-      setIsStoreOpen(false);
-      localStorage.setItem("cb_restaurant_store_status", "paused");
-    } else {
-      setIsStoreOpen(true);
-      localStorage.setItem("cb_restaurant_store_status", "open");
+    }
+
+    let targetId = restaurantId;
+    if (!targetId) {
+      const email = getRestaurantOwnerEmail();
+      if (email) {
+        try {
+          const rest = await getRestaurantByEmail(email);
+          targetId = String(rest?._id || rest?.id || "");
+          if (targetId) setRestaurantId(targetId);
+        } catch {
+          // handled below
+        }
+      }
+    }
+
+    if (!targetId) {
+      toast.error("Unable to update store status: restaurant ID not found.");
+      return;
+    }
+
+    setIsTogglingStore(true);
+    setIsStoreOpen(nextState);
+    try {
+      await authJson(`/restaurants/${encodeURIComponent(targetId)}`, {
+        role: "restaurant_owner",
+        method: "PUT",
+        body: JSON.stringify({ is_accepting_orders: nextState }),
+      });
+      toast.success(
+        nextState
+          ? "Kitchen is now accepting incoming orders."
+          : "Incoming orders paused. Kitchen marked as busy."
+      );
+    } catch (err) {
+      setIsStoreOpen(prevState);
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to update kitchen acceptance status."
+      );
+    } finally {
+      setIsTogglingStore(false);
     }
   };
 
@@ -309,9 +362,10 @@ export default function RestaurantDashboardLayout({
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={toggleStoreStatus}
+              onClick={() => void toggleStoreStatus()}
+              disabled={isTogglingStore}
               aria-label="Toggle store acceptance status"
-              className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all shadow-xs border cursor-pointer active:scale-95 ${
+              className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-bold transition-all shadow-xs border cursor-pointer active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed ${
                 isStoreOpen
                   ? "bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100"
                   : "bg-rose-50 text-rose-800 border-rose-300 hover:bg-rose-100"

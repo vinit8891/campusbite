@@ -1,3 +1,4 @@
+import math
 import random
 import re
 from datetime import datetime, UTC
@@ -22,6 +23,7 @@ from app.models.order import (
     calculate_order_financials,
     create_order,
     get_order_by_id,
+    get_order_query,
     normalize_order_financials,
     get_orders,
     get_customer_orders,
@@ -458,48 +460,114 @@ async def add_order(
     method_for_calc = "ONLINE" if is_online else "COD"
     tip_amount = float(data.get("tip_amount") or 0.0)
 
-    # 1. Base food subtotal & Calibrated amounts calculation
-    items_list = data.get("items") or []
-    req_delivery_fee = 15.0 if fulfillment_mode == "delivery" else 0.0
-    req_platform_fee = 3.0 if fulfillment_mode == "delivery" else 2.0
-    financials = calculate_order_financials(
-        items=items_list,
-        delivery_fee=req_delivery_fee,
-        platform_fee=req_platform_fee,
-    )
-    items_subtotal = financials["items_subtotal"]
-    gst = financials["gst"]
-    delivery_fee = financials["delivery_fee"]
-    platform_fee = financials["platform_fee"]
+    # 1. Server-Authoritative Menu Lookup & Pricing Calculation
+    raw_items_list = data.get("items") or []
+    if not raw_items_list:
+        raise HTTPException(status_code=400, detail="Order must include at least one item.")
 
-    # Calibrated pricing calculation for legacy partner payouts and frontend alignment
+    restaurant_email_key = str(data.get("restaurant_email") or "").strip().lower()
+    enriched_items: list[dict] = []
+    base_items_subtotal = 0.0
+    calibrated_items_subtotal = 0.0
+
+    menu_col = database["menu"]
+    for raw_item in raw_items_list:
+        qty = int(raw_item.get("quantity") or 0)
+        if qty <= 0:
+            raise HTTPException(status_code=400, detail="Item quantity must be at least 1.")
+
+        raw_item_id = raw_item.get("id") or raw_item.get("_id")
+        raw_item_name = str(raw_item.get("name") or "").strip()
+
+        id_clauses: list[dict] = []
+        if raw_item_id is not None and str(raw_item_id).strip():
+            sid = str(raw_item_id).strip()
+            id_clauses.append({"_id": sid})
+            id_clauses.append({"id": sid})
+            if ObjectId.is_valid(sid):
+                id_clauses.append({"_id": ObjectId(sid)})
+
+        menu_doc = None
+        if id_clauses:
+            menu_query: dict = {"$or": id_clauses}
+            if restaurant_email_key:
+                menu_query["restaurant_email"] = restaurant_email_key
+            menu_doc = await menu_col.find_one(menu_query)
+
+        if not menu_doc and raw_item_name and restaurant_email_key:
+            menu_doc = await menu_col.find_one({
+                "restaurant_email": restaurant_email_key,
+                "name": raw_item_name,
+            })
+
+        if not menu_doc:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Menu item '{raw_item_name or raw_item_id}' not found for this restaurant.",
+            )
+
+        if menu_doc.get("available") is False:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Menu item '{menu_doc.get('name') or raw_item_name}' is currently unavailable.",
+            )
+
+        base_price = round(float(menu_doc.get("price", 0.0)), 2)
+        if base_price < 0:
+            raise HTTPException(status_code=400, detail="Invalid menu item price.")
+
+        # Canonical calibrated student app unit price: ceil(base_price / (1 - 0.18))
+        calibrated_unit_price = float(math.ceil(base_price / (1.0 - 0.18)))
+
+        base_items_subtotal += base_price * qty
+        calibrated_items_subtotal += calibrated_unit_price * qty
+
+        enriched_items.append({
+            **raw_item,
+            "id": str(menu_doc.get("_id") or raw_item_id or ""),
+            "name": menu_doc.get("name") or raw_item_name,
+            "quantity": qty,
+            "base_price": base_price,
+            "price": calibrated_unit_price,
+            "unit_price": calibrated_unit_price,
+            "is_calibrated_price": True,
+            "image": menu_doc.get("image") or raw_item.get("image"),
+            "is_budget_meal": bool(menu_doc.get("is_budget_meal", raw_item.get("is_budget_meal", False))),
+        })
+
+    base_items_subtotal = round(base_items_subtotal, 2)
+    items_subtotal = round(calibrated_items_subtotal, 2)
+    data["items"] = enriched_items
+
+    # Canonical streamlined fee schedule matching src/lib/pricingEngine.ts
+    delivery_fee = 15.0 if fulfillment_mode == "delivery" else 0.0
+    platform_fee = 3.0 if fulfillment_mode == "delivery" else 2.0
+    gst = round(items_subtotal * 0.05, 2)
+
+    # Calibrated pricing snapshot for partner payouts (computed from raw base counter prices)
+    base_items_for_payout = [
+        {**it, "price": it["base_price"]} for it in enriched_items
+    ]
     pricing = calculate_order_amounts(
-        items=items_list,
+        items=base_items_for_payout,
         delivery_type=delivery_type,
         tip_amount=tip_amount,
         payment_method=method_for_calc,
     )
 
-    # Use the calibrated app subtotal (which frontend displays and users validate against)
-    effective_subtotal = max(float(items_subtotal), float(pricing.get("app_subtotal", items_subtotal)))
-
-    if fulfillment_mode == "delivery" and (items_subtotal < MIN_DELIVERY_SUBTOTAL and pricing.get("is_below_min_delivery")):
-        raise HTTPException(
-            status_code=400,
-            detail=f"Minimum delivery subtotal is ₹{MIN_DELIVERY_SUBTOTAL:.2f}. Please add items or switch to Counter Takeaway.",
-        )
+    effective_subtotal = items_subtotal
 
     # 2. Coupon Validation & Deduction
     discount_amount = 0.0
     coupon_code = data.get("coupon_code")
     applied_coupon_code = None
+    clean_code = ""
     if coupon_code:
         clean_code = str(coupon_code).strip().upper()
         search_codes = [clean_code]
         if clean_code in ("CAMOUS60", "CAMPUS60"):
             search_codes = ["CAMPUS60", "CAMOUS60"]
 
-        import re
         regex_pattern = "^(" + "|".join(re.escape(c) for c in search_codes) + ")$"
         coupon = await database["coupons"].find_one({
             "code": clean_code,
@@ -527,7 +595,7 @@ async def add_order(
                 if valid_until and datetime.now(UTC) > valid_until:
                     is_expired = True
 
-            # Evaluate min order against effective subtotal (e.g., ₹61 >= ₹60)
+            # Evaluate min order against effective calibrated subtotal (e.g., ₹61 >= ₹60)
             if not is_expired and effective_subtotal >= min_val:
                 disc_type = str(coupon.get("discount_type", "flat")).lower()
                 disc_val = float(coupon.get("discount_value", 0.0))
@@ -554,92 +622,51 @@ async def add_order(
                 logger.info(
                     f"Coupon '{clean_code}' not applied: expired={is_expired}, effective_subtotal={effective_subtotal}, min_val={min_val}"
                 )
-    elif float(data.get("discount_amount") or 0.0) > 0:
-        discount_amount = min(float(data.get("discount_amount") or 0.0), effective_subtotal)
 
-    # 3. Calculate Authoritative Server Totals
-    # Gross total based on counter financials:
+    # 3. Calculate Authoritative Server Totals (never trust client-supplied prices or totals)
     gross_total = max(
         0.0,
         round(items_subtotal + gst + delivery_fee + platform_fee + tip_amount - discount_amount, 2),
     )
-    expected_rounded_total = float(round(gross_total))
-    round_off = round(expected_rounded_total - gross_total, 2)
+    if not is_online:
+        authoritative_total = float(round(gross_total))
+        round_off = round(authoritative_total - gross_total, 2)
+    else:
+        authoritative_total = gross_total
+        round_off = 0.0
 
-    # Calibrated total matching frontend OrderSummary:
-    calibrated_student_gross = float(
-        pricing.get("total_unrounded")
-        or pricing.get("total_payable")
-        or (effective_subtotal + gst + delivery_fee + platform_fee + tip_amount)
-    )
-    calibrated_total = max(0.0, round(calibrated_student_gross - discount_amount, 2))
-    calibrated_rounded = float(round(calibrated_total))
-    calibrated_payable_diff = max(0.0, round(float(pricing.get("total_payable", 0.0)) - discount_amount, 2))
-
-    # Net GST variants (if GST was applied on net discounted food):
-    net_counter_food = max(0.0, items_subtotal - discount_amount)
-    gst_net_counter = round(net_counter_food * 0.05, 2)
-    net_gst_counter_total = max(
-        0.0, round(net_counter_food + gst_net_counter + delivery_fee + platform_fee + tip_amount, 2)
-    )
-
-    net_app_food = max(0.0, effective_subtotal - discount_amount)
-    gst_net_app = round(net_app_food * 0.05, 2)
-    net_gst_app_total = max(
-        0.0, round(net_app_food + gst_net_app + delivery_fee + platform_fee + tip_amount, 2)
-    )
-
-    # 4. Anti-Tamper Check with float tolerance & round-off support:
+    # 4. Anti-Tamper Check: reject altered client total beyond ₹1.05 rounding tolerance
     raw_client_total = data.get("total_amount")
     if raw_client_total is None or (raw_client_total == 0.0 and data.get("total")):
         raw_client_total = data.get("total")
-    client_total = float(raw_client_total if raw_client_total is not None else expected_rounded_total)
+    if raw_client_total is not None:
+        client_total = float(raw_client_total)
+        if abs(client_total - authoritative_total) > 1.05 and abs(client_total - gross_total) > 1.05:
+            logger.warning(
+                "Order amount mismatch: client=%s server_authoritative=%s gross=%s discount=%s",
+                client_total,
+                authoritative_total,
+                gross_total,
+                discount_amount,
+            )
+            raise HTTPException(
+                status_code=400,
+                detail=f"Order amount mismatch (client: {client_total}, calculated: {authoritative_total}).",
+            )
 
-    candidate_totals = [
-        expected_rounded_total,
-        gross_total,
-        calibrated_rounded,
-        calibrated_total,
-        calibrated_payable_diff,
-        float(round(calibrated_payable_diff)),
-        net_gst_counter_total,
-        float(round(net_gst_counter_total)),
-        net_gst_app_total,
-        float(round(net_gst_app_total)),
-    ]
-
-    is_matched = any(abs(cand - client_total) <= 1.05 for cand in candidate_totals)
-
-    if not is_matched:
-        logger.warning(
-            f"Order amount mismatch: client={client_total}, candidates={candidate_totals}, discount={discount_amount}"
-        )
-        raise HTTPException(
-            status_code=400,
-            detail=f"Order amount mismatch (client: {client_total}, calculated: {calibrated_rounded or expected_rounded_total})."
-        )
-
-    # If COD, calculate cash round-off
-    if not is_online:
-        if abs(expected_rounded_total - client_total) <= 1.05:
-            round_off = round(expected_rounded_total - gross_total, 2)
-        else:
-            round_off = round(calibrated_rounded - calibrated_total, 2)
-    else:
-        round_off = 0.0
-
-    # Store resolved financial breakdown on the order document
+    # Store authoritative financial breakdown on the order document
+    data["base_items_subtotal"] = base_items_subtotal
+    data["food_subtotal"] = base_items_subtotal
     data["items_subtotal"] = items_subtotal
-    data["food_subtotal"] = items_subtotal
     data["gst"] = gst
     data["delivery_fee"] = delivery_fee
     data["platform_fee"] = platform_fee
     data["discount_amount"] = discount_amount
     data["round_off"] = round_off
-    data["coupon_code"] = (applied_coupon_code or clean_code) if discount_amount > 0 else None
-    data["total_amount"] = client_total
-    data["total"] = client_total
-    data["amount_paise"] = to_paise(client_total)
+    data["coupon_code"] = (applied_coupon_code or clean_code or None) if discount_amount > 0 else None
+    data["total_amount"] = authoritative_total
+    data["total"] = authoritative_total
+    data["amount_paise"] = to_paise(authoritative_total)
     data["delivery_type"] = delivery_type
     data["fulfillment_mode"] = fulfillment_mode
     data["tip_amount"] = tip_amount
@@ -656,14 +683,16 @@ async def add_order(
         if batch_info.get("is_batch_addon"):
             pricing["is_batch_addon"] = True
             pricing["delivery_partner_earning"] = batch_info.get(
-                "calculated_payout", 10.0 + tip_amount
+                "calculated_payout", 14.0 + tip_amount
             )
     except Exception as e:
         logger.warning(f"Batch grouping non-critical error: {e}")
 
     pricing.update({
+        "base_items_subtotal": base_items_subtotal,
+        "food_subtotal": base_items_subtotal,
         "items_subtotal": items_subtotal,
-        "food_subtotal": items_subtotal,
+        "app_subtotal": items_subtotal,
         "gst": gst,
         "gst_amount": gst,
         "delivery_fee": delivery_fee,
@@ -671,8 +700,8 @@ async def add_order(
         "discount_amount": discount_amount,
         "round_off": round_off,
         "gross_total": gross_total,
-        "expected_rounded_total": expected_rounded_total,
-        "total_payable": client_total,
+        "expected_rounded_total": authoritative_total,
+        "total_payable": authoritative_total,
         "fulfillment_mode": fulfillment_mode,
         "delivery_type": delivery_type,
     })
@@ -1550,38 +1579,67 @@ async def fetch_order(
 
     _assert_order_access(order, current_user)
 
-    # Calculate subtotal dynamically as true sum of all ordered items
-    if order.get("items"):
-        calculated_subtotal = round(
+    # Preserve authoritative stored financial values; only backfill missing fields cleanly
+    raw_fulfillment = order.get("fulfillment_mode") or order.get("delivery_type") or "delivery"
+    is_takeaway = str(raw_fulfillment).strip().lower() in ("takeaway", "counter_takeaway", "pickup")
+    default_delivery_fee = 0.0 if is_takeaway else 15.0
+    default_platform_fee = 2.0 if is_takeaway else 3.0
+
+    items = order.get("items") or []
+    if items and (order.get("items_subtotal") is None or float(order.get("items_subtotal") or 0.0) == 0.0):
+        order["items_subtotal"] = round(
             sum(
-                float(item.get("price", 0)) * int(item.get("quantity", 1))
-                for item in order["items"]
+                float(item.get("unit_price") if item.get("unit_price") is not None else item.get("price", 0))
+                * int(item.get("quantity", 1))
+                for item in items
             ),
             2,
         )
-        order["items_subtotal"] = calculated_subtotal
-        delivery_fee = float(order.get("delivery_fee") if order.get("delivery_fee") is not None else 15.0)
-        platform_fee = float(order.get("platform_fee") if order.get("platform_fee") is not None else 3.0)
-        gst = round(calculated_subtotal * 0.05, 2)
-        order["delivery_fee"] = delivery_fee
-        order["platform_fee"] = platform_fee
-        order["gst"] = gst
-        order["total_amount"] = round(calculated_subtotal + delivery_fee + platform_fee + gst, 2)
-        order["total"] = order["total_amount"]
 
-    # Ensure 4-digit delivery_otp is generated if null and explicitly included
+    items_subtotal = float(order.get("items_subtotal") or 0.0)
+    delivery_fee = float(order["delivery_fee"]) if order.get("delivery_fee") is not None else default_delivery_fee
+    platform_fee = float(order["platform_fee"]) if order.get("platform_fee") is not None else default_platform_fee
+    gst = float(order["gst"]) if order.get("gst") is not None else round(items_subtotal * 0.05, 2)
+    tip_amount = float(order.get("tip_amount") or 0.0)
+    discount_amount = float(order.get("discount_amount") or 0.0)
+    round_off = float(order.get("round_off") or 0.0)
+
+    order["delivery_fee"] = delivery_fee
+    order["platform_fee"] = platform_fee
+    order["gst"] = gst
+    order["tip_amount"] = tip_amount
+    order["discount_amount"] = discount_amount
+    order["round_off"] = round_off
+
+    stored_total = order.get("total_amount") if order.get("total_amount") is not None else order.get("total")
+    if stored_total is None:
+        computed_total = max(
+            0.0,
+            round(items_subtotal + delivery_fee + platform_fee + gst + tip_amount - discount_amount + round_off, 2),
+        )
+        order["total_amount"] = computed_total
+        order["total"] = computed_total
+    else:
+        total_float = float(stored_total)
+        order["total_amount"] = total_float
+        order["total"] = total_float
+
+    # Ensure 4-digit delivery_otp is generated if null and persisted using app.db.database
     delivery_otp = order.get("delivery_otp") or order.get("otp") or order.get("handover_otp")
     if not delivery_otp:
         delivery_otp = f"{random.randint(1000, 9999)}"
         order["delivery_otp"] = delivery_otp
         try:
-            from app.database import database
             await database["orders"].update_one(
                 get_order_query(order_id),
                 {"$set": {"delivery_otp": delivery_otp}},
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Failed to persist generated delivery_otp for order_id=%s: %s",
+                order_id,
+                exc,
+            )
     else:
         delivery_otp = str(delivery_otp)
         order["delivery_otp"] = delivery_otp
@@ -1598,7 +1656,14 @@ async def fetch_order(
         order["restaurant_longitude"] = restaurant_data.get("longitude", 73.8242)
 
     response = _public_order(order)
-    response["delivery_otp"] = str(delivery_otp)
+    # Restrict delivery_otp strictly to owning CUSTOMER and ADMIN (never DELIVERY_PARTNER or RESTAURANT_OWNER)
+    if current_user.get("role") in (CUSTOMER, ADMIN):
+        response["delivery_otp"] = str(delivery_otp)
+    else:
+        response.pop("delivery_otp", None)
+        response.pop("deliveryOtp", None)
+        response.pop("otp", None)
+        response.pop("handover_otp", None)
     return response
 
 

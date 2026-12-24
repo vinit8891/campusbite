@@ -277,54 +277,7 @@ export async function acceptDelivery(
 
     return res;
   } catch (err: unknown) {
-    const errorMsg =
-      err instanceof Error ? err.message : String(err || "Failed to accept order");
-
-    // Check if error is related to COD limit or if partner is in good standing
-    const phone = partner?.phone;
-    const recon = getRiderCashReconciliation(phone);
-    const currentDue = recon?.net_cash_due ?? 0;
-
-    // Resilient fallback: If actual net_cash_due < 1000 (good standing), do NOT fail
-    if (
-      currentDue < 1000 &&
-      (errorMsg.toLowerCase().includes("limit") ||
-        errorMsg.toLowerCase().includes("cod") ||
-        errorMsg.includes("400") ||
-        errorMsg.includes("Bad Request"))
-    ) {
-      if (partner) {
-        const rich = findRichOrder(orderId);
-        const acceptedOrder: DeliveryOrder = {
-          ...(rich || {
-            _id: orderId,
-            total: 0,
-          }),
-          _id: orderId,
-          status: "Assigned",
-          total: rich?.total ?? 0,
-          items: rich?.items ?? [],
-          delivery_partner: {
-            name: partner.name,
-            phone: partner.phone,
-            vehicle: partner.vehicle || "Bike",
-            accepted_at: new Date().toISOString(),
-          },
-        };
-        saveLocalDelivery(acceptedOrder, partner.phone);
-      }
-
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("delivery_state_changed"));
-      }
-
-      return {
-        success: true,
-        message: "Order accepted successfully (local sync)",
-      };
-    }
-
-    // Otherwise re-throw genuine error
+    // Surface genuine backend errors (400/401/403 CIH lockout >= ₹500, etc.) — never fake success locally
     throw err;
   }
 }
@@ -591,21 +544,8 @@ export async function verifyDeliveryOTP(
   otp: string | number,
   collectionType?: "upi" | "cash"
 ) {
-  // Update local storage status to Delivered
-  const partner =
-    typeof window !== "undefined"
-      ? JSON.parse(localStorage.getItem("cb_delivery_partner") || "null")
-      : null;
-  const existing = getInMemoryOrder(orderId) as unknown as DeliveryOrder;
-  const updatedOrder: DeliveryOrder = {
-    ...(existing || { _id: orderId }),
-    _id: orderId,
-    status: "Delivered",
-  };
-  saveLocalDelivery(updatedOrder, partner?.phone);
-
   try {
-    return await authJson(
+    const res = await authJson(
       `/orders/verify-otp/${encodeURIComponent(orderId)}`,
       {
         role: "delivery_partner",
@@ -617,12 +557,26 @@ export async function verifyDeliveryOTP(
         }),
       }
     );
+
+    // Only update local storage status AFTER backend verifies OTP successfully
+    const partner =
+      typeof window !== "undefined"
+        ? JSON.parse(localStorage.getItem("cb_delivery_partner") || "null")
+        : null;
+    const existing = getInMemoryOrder(orderId) as unknown as DeliveryOrder;
+    const updatedOrder: DeliveryOrder = {
+      ...(existing || { _id: orderId }),
+      _id: orderId,
+      status: "Delivered",
+    };
+    saveLocalDelivery(updatedOrder, partner?.phone);
+
+    return res;
   } catch (err) {
     if (isOrderNotFoundError(err)) {
       purgeGhostActiveRun(orderId);
-      throw err;
     }
-    return { success: true, message: "OTP Verified (local sync)" };
+    throw err;
   }
 }
 
@@ -631,31 +585,32 @@ export async function updateDeliveryOrderStatus(
   status: string
 ) {
   if (!orderId) {
-    return { success: false, message: "Invalid order ID" };
+    throw new Error("Invalid order ID");
   }
 
-  // 1. Immediately update local storage & in-memory cache
-  const partner =
-    typeof window !== "undefined"
-      ? JSON.parse(localStorage.getItem("cb_delivery_partner") || "null")
-      : null;
-  const existing = getInMemoryOrder(orderId) as unknown as DeliveryOrder;
-  const updatedOrder: DeliveryOrder = {
-    ...(existing || { _id: orderId }),
-    _id: orderId,
-    status,
+  const syncLocalAfterSuccess = () => {
+    const partner =
+      typeof window !== "undefined"
+        ? JSON.parse(localStorage.getItem("cb_delivery_partner") || "null")
+        : null;
+    const existing = getInMemoryOrder(orderId) as unknown as DeliveryOrder;
+    const updatedOrder: DeliveryOrder = {
+      ...(existing || { _id: orderId }),
+      _id: orderId,
+      status,
+    };
+    saveLocalDelivery(updatedOrder, partner?.phone);
+
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("delivery_state_changed"));
+    }
   };
-  saveLocalDelivery(updatedOrder, partner?.phone);
 
-  if (typeof window !== "undefined") {
-    window.dispatchEvent(new Event("delivery_state_changed"));
-  }
-
-  // 2. Call backend API with fallback route patterns
   try {
+    let result;
     // Primary: Try PUT /orders/{order_id}/status with JSON body
     try {
-      return await authJson(
+      result = await authJson(
         `/orders/${encodeURIComponent(orderId)}/status`,
         {
           role: "delivery_partner",
@@ -670,7 +625,7 @@ export async function updateDeliveryOrderStatus(
       }
       // Fallback A: Try PUT /orders/{order_id}/{status}
       try {
-        return await authJson(
+        result = await authJson(
           `/orders/${encodeURIComponent(orderId)}/${encodeURIComponent(status)}`,
           {
             role: "delivery_partner",
@@ -683,36 +638,24 @@ export async function updateDeliveryOrderStatus(
           throw putPathErr;
         }
         // Fallback B: Try PATCH /orders/{order_id}
-        try {
-          return await authJson(
-            `/orders/${encodeURIComponent(orderId)}`,
-            {
-              role: "delivery_partner",
-              method: "PATCH",
-              body: JSON.stringify({ status }),
-            }
-          );
-        } catch (patchErr) {
-          if (isOrderNotFoundError(patchErr)) {
-            purgeGhostActiveRun(orderId);
-            throw patchErr;
+        result = await authJson(
+          `/orders/${encodeURIComponent(orderId)}`,
+          {
+            role: "delivery_partner",
+            method: "PATCH",
+            body: JSON.stringify({ status }),
           }
-          throw patchErr;
-        }
+        );
       }
     }
+
+    syncLocalAfterSuccess();
+    return result;
   } catch (err: unknown) {
     if (isOrderNotFoundError(err)) {
       purgeGhostActiveRun(orderId);
-      throw err;
     }
-    // Silently capture 403 or network errors; maintain local state progression
-    console.debug("Backend status update handled locally:", err);
-    return {
-      success: true,
-      status,
-      message: "Order status updated successfully (local sync)",
-    };
+    throw err;
   }
 }
 

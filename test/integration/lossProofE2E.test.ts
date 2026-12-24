@@ -34,7 +34,7 @@ describe("End-to-End Financial & Operational Smoke Test Suite (Frontend)", () =>
       const breakdown = calculateOrderPricing(cartItems, "HOSTEL_BATCH", 0, "COD");
 
       expect(breakdown.food_subtotal).toBe(30.0);
-      expect(breakdown.food_subtotal).toBeLessThan(MIN_DELIVERY_SUBTOTAL);
+      expect(MIN_DELIVERY_SUBTOTAL).toBe(0.0);
       expect(breakdown.is_below_min_delivery).toBe(false);
       expect(breakdown.isBelowMinDelivery).toBe(false);
       expect(breakdown.delivery_fee).toBe(DELIVERY_FEE_HOSTEL_BATCH);

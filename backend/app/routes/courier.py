@@ -104,11 +104,8 @@ def _get_col(db_obj: Any, col_name: str) -> Any:
         return None
 
 
-# NOTE: Double-prefixed alias routes (/courier/courier/...) kept temporarily for backward compat; flag for Phase 2 cleanup.
 @router.get("/orders/active")
 @router.get("/orders/assigned")
-@router.get("/courier/orders/active")
-@router.get("/courier/orders/assigned")
 async def get_courier_active_orders(
     courier_id: Annotated[str | None, Query()] = None,
     phone: Annotated[str | None, Query()] = None,
@@ -542,7 +539,7 @@ async def get_courier_today_milestones(
         order_query["$and"] = [{"$or": courier_filters}]
 
     completed_today = 0
-    if database is not None and "orders" in database:
+    if database is not None:
         completed_today = await database["orders"].count_documents(order_query)
 
     bonus_earned = 0.0
@@ -575,9 +572,7 @@ async def get_courier_today_milestones(
     }
 
 
-# NOTE: Double-prefixed alias route (/courier/courier/orders/{order_id}/verify-otp) kept temporarily for backward compat; flag for Phase 2 cleanup.
 @router.post("/orders/{order_id}/verify-otp")
-@router.post("/courier/orders/{order_id}/verify-otp")
 async def verify_courier_order_otp(
     order_id: str,
     current_user: Annotated[dict, Depends(require_roles(DELIVERY_PARTNER, ADMIN))],
@@ -654,4 +649,66 @@ async def verify_courier_order_otp(
         "status": "delivered",
         "otp_verified": True,
     }
+
+
+@router.post("/remittances")
+async def submit_courier_remittance(
+    current_user: Annotated[dict, Depends(require_roles(DELIVERY_PARTNER, ADMIN))],
+    body: dict = Body(...),
+    db: Any = Depends(get_database),
+) -> dict[str, Any]:
+    """
+    Records a runner-initiated cash-in-hand remittance submission with mandatory UTR.
+    Creates a PENDING_VERIFICATION record for Admin approval.
+    NEVER clears or reduces rider CIH dues automatically.
+    """
+    utr = str(body.get("utr_number") or body.get("utr") or "").strip()
+    if not utr or len(utr) < 6:
+        raise HTTPException(
+            status_code=400,
+            detail="A valid UTR / UPI transaction reference number (min 6 characters) is required.",
+        )
+
+    try:
+        amount = round(float(body.get("amount") or 0.0), 2)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail="Amount must be a valid number.") from exc
+
+    if amount <= 0:
+        raise HTTPException(status_code=400, detail="Remittance amount must be greater than zero.")
+
+    rider_phone = str(current_user.get("phone") or body.get("phone") or "").strip()
+    rider_id = str(
+        current_user.get("sub") or current_user.get("_id") or current_user.get("id") or rider_phone
+    ).strip()
+
+    if not rider_phone and current_user.get("role") != ADMIN:
+        raise HTTPException(status_code=400, detail="Authenticated runner phone is required.")
+
+    active_db = db if db is not None else database
+    remit_col = _get_col(active_db, "rider_remittances")
+    if remit_col is None:
+        raise HTTPException(status_code=500, detail="Remittance storage unavailable.")
+
+    record = {
+        "rider_id": rider_id,
+        "phone": rider_phone,
+        "amount": amount,
+        "utr": utr,
+        "utr_number": utr,
+        "status": "PENDING_VERIFICATION",
+        "submitted_at": datetime.now(timezone.utc),
+        "notes": str(body.get("notes") or "").strip(),
+    }
+
+    res = await remit_col.insert_one(record)
+    return {
+        "success": True,
+        "id": str(getattr(res, "inserted_id", "")),
+        "status": "PENDING_VERIFICATION",
+        "amount": amount,
+        "utr_number": utr,
+        "message": "Remittance submitted and pending admin verification.",
+    }
+
 

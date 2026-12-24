@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { QrCode, Copy, Check, ShieldCheck, X, Clock } from "lucide-react";
 import { formatINR } from "@/lib/formatters";
 import {
-  remitRiderDues,
+  submitRunnerRemittance,
   getRiderCashReconciliation,
   type RiderCashReconciliation,
 } from "@/services/deliveryPartnerService";
@@ -121,6 +121,7 @@ export function RemitDuesModal({
   }, []);
 
   const [remitAmount, setRemitAmount] = useState<string>('');
+  const [utrRef, setUtrRef] = useState<string>('');
 
   useEffect(() => {
     if (resolvedDues > 0) {
@@ -149,25 +150,38 @@ export function RemitDuesModal({
       return;
     }
 
+    const cleanUtr = utrRef.trim();
+    if (cleanUtr.length < 6) {
+      toast.error("Please enter a valid UTR / UPI transaction reference (min 6 characters).");
+      return;
+    }
+
     try {
       setIsSubmitting(true);
-      const updated = remitRiderDues(phone, amountNum);
+      await submitRunnerRemittance(amountNum, cleanUtr, phone);
 
-      toast.success("Dues remittance confirmed!", {
-        description: `Successfully cleared ₹${amountNum.toFixed(2)} from your Cash-In-Hand balance.`,
+      toast.success("Remittance submitted — pending admin verification", {
+        description: `UTR ${cleanUtr} for ₹${amountNum.toFixed(2)} sent for approval. Your CIH balance updates once verified by Admin.`,
       });
+
+      setUtrRef("");
 
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("delivery_state_changed"));
       }
 
       if (onRemitSuccess) {
-        await onRemitSuccess(updated);
+        const currentRecon = getRiderCashReconciliation(phone);
+        await onRemitSuccess(currentRecon);
       }
 
       onClose();
-    } catch {
-      toast.error("Failed to record remittance. Please try again.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to submit remittance. Please try again."
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -353,18 +367,40 @@ export function RemitDuesModal({
           </p>
         </div>
 
+        {/* Mandatory UTR / UPI Reference Input */}
+        <div className="mt-3 space-y-1.5">
+          <label
+            htmlFor="remit-utr-input"
+            className="block text-xs font-bold text-stone-700"
+          >
+            UPI Transaction / UTR Reference <span className="text-rose-500">*</span>
+          </label>
+          <input
+            id="remit-utr-input"
+            type="text"
+            value={utrRef}
+            onChange={(e) => setUtrRef(e.target.value)}
+            className="w-full rounded-xl border border-stone-300 bg-white py-2.5 px-3.5 text-sm font-mono font-bold text-stone-900 focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+            placeholder="e.g. 432198765432"
+            required
+          />
+          <p className="text-[11px] text-stone-500">
+            Remittances stay pending until Admin verifies this UTR.
+          </p>
+        </div>
+
         {/* Confirmation CTA */}
         <div className="mt-6 flex flex-col gap-2.5">
           <button
             type="button"
             onClick={() => void handleConfirm()}
-            disabled={isSubmitting || cleanAmount <= 0}
+            disabled={isSubmitting || cleanAmount <= 0 || utrRef.trim().length < 6}
             className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 py-3 px-4 text-sm font-black text-white shadow-lg shadow-emerald-600/30 transition active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             <ShieldCheck className="h-5 w-5" />
             {isSubmitting
-              ? "Recording Remittance..."
-              : `Confirm Remitted ₹${cleanAmount.toFixed(2)}`}
+              ? "Submitting Remittance..."
+              : `Submit Remittance ₹${cleanAmount.toFixed(2)}`}
           </button>
 
           <button

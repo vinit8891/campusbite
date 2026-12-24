@@ -45,10 +45,9 @@ describe("PaymentSection and handleOnlinePayment", () => {
       router: { push: pushMock },
     });
 
-    // Check backend order creation was requested
+    // Check backend order creation was requested without client-trusted amount
     expect(postSpy).toHaveBeenCalledWith("/payments/create-order", {
       order_id: "660c112233445566778899aa",
-      amount: 250,
     });
 
     // Check Razorpay modal opened

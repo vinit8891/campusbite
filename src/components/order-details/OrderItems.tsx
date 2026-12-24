@@ -1,7 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import type { OrderItem } from "@/types/orders";
-import { getCalibratedAppPrice } from "@/lib/pricingEngine";
+import { resolveOrderLineUnitPrice } from "@/lib/pricingEngine";
 
 export type OrderItemsProps = {
   items?: OrderItem[];
@@ -27,7 +27,9 @@ export function OrderItems({ items: rawItems }: OrderItemsProps) {
 
       <div className="mt-6 divide-y divide-gray-100">
         {items.map((item, idx) => {
-          const calibratedPrice = getCalibratedAppPrice(item.price);
+          const calibratedPrice = resolveOrderLineUnitPrice(
+            item as { price?: number; unit_price?: number; base_price?: number; is_calibrated_price?: boolean }
+          );
           const itemTotal = calibratedPrice * (item.quantity || 1);
 
           return (

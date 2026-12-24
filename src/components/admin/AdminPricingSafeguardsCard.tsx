@@ -10,35 +10,36 @@ import {
   Sparkles,
 } from "lucide-react";
 import {
-  MIN_DELIVERY_SUBTOTAL,
-  SMALL_CART_THRESHOLD,
-  PLATFORM_FEE_STANDARD,
-  PLATFORM_FEE_SMALL_CART,
+  BATCH_DELIVERY_FEE,
+  PLATFORM_FEE_DELIVERY,
+  PLATFORM_FEE_TAKEAWAY,
   COMMISSION_RATE,
+  FOOD_GST_RATE,
   RIDER_BASE_PAYOUT,
-} from "@/lib/orderPricing";
+  RIDER_BATCH_ADDON_PAYOUT,
+} from "@/lib/pricingEngine";
 import { MAX_UNREMITTED_CASH_LIMIT } from "@/services/deliveryPartnerService";
 
 export function AdminPricingSafeguardsCard() {
   const safeguards = [
     {
-      id: "min-delivery",
-      title: "Minimum Delivery Subtotal",
-      value: `₹${MIN_DELIVERY_SUBTOTAL.toFixed(2)}`,
-      badge: "Delivery Only",
+      id: "delivery-fee",
+      title: "Flat Campus Delivery Fee",
+      value: `₹${BATCH_DELIVERY_FEE.toFixed(2)}`,
+      badge: "No Cart Minimum",
       badgeClass: "bg-blue-100 text-blue-800 border-blue-200",
-      description: "Counter Takeaway exempt. Cart must be at least ₹35.00 for hostel drop-off.",
+      description: "Flat ₹15.00 hostel/campus delivery fee; Counter Takeaway is ₹0.00 (no minimum cart blocker).",
       icon: ShoppingBag,
       iconClass: "text-blue-600 bg-blue-50",
     },
     {
       id: "platform-tech-fee",
-      title: "Platform Tech Fee Tiering",
-      value: `₹${PLATFORM_FEE_STANDARD.toFixed(2)} / ₹${PLATFORM_FEE_SMALL_CART.toFixed(2)}`,
-      subvalue: `< ₹${SMALL_CART_THRESHOLD.toFixed(0)}: ₹${PLATFORM_FEE_SMALL_CART.toFixed(0)}`,
-      badge: "Dynamic Tiering",
+      title: "Platform Tech Fee",
+      value: `₹${PLATFORM_FEE_DELIVERY.toFixed(2)} / ₹${PLATFORM_FEE_TAKEAWAY.toFixed(2)}`,
+      subvalue: `GST: ${(FOOD_GST_RATE * 100).toFixed(0)}%`,
+      badge: "Streamlined Flat",
       badgeClass: "bg-amber-100 text-amber-800 border-amber-200",
-      description: "₹5.00 for small carts (< ₹50.00), ₹3.00 standard (≥ ₹50.00) without separate surcharge lines.",
+      description: "₹3.00 flat for delivery, ₹2.00 flat for takeaway. Separate 5% Food GST applies to items subtotal.",
       icon: Sparkles,
       iconClass: "text-amber-600 bg-amber-50",
     },
@@ -55,11 +56,11 @@ export function AdminPricingSafeguardsCard() {
     {
       id: "rider-payout-cih",
       title: "Rider Base Payout & CIH Limit",
-      value: `₹${RIDER_BASE_PAYOUT.toFixed(2)}`,
+      value: `₹${RIDER_BASE_PAYOUT.toFixed(2)} / ₹${RIDER_BATCH_ADDON_PAYOUT.toFixed(2)}`,
       subvalue: `CIH Ceiling: ₹${MAX_UNREMITTED_CASH_LIMIT.toFixed(2)}`,
       badge: "Hard Lockout Active",
       badgeClass: "bg-teal-100 text-teal-800 border-teal-200",
-      description: "Couriers earn ₹20.00/run + tips. Cash-in-Hand is capped at ₹500.00 before order claiming locks.",
+      description: "Couriers earn ₹20.00 primary + ₹14.00 batch add-on + tips. Cash-in-Hand is capped at ₹500.00 before order claiming locks.",
       icon: Bike,
       iconClass: "text-teal-600 bg-teal-50",
     },

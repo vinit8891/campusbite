@@ -2,33 +2,55 @@
  * Canonical pricing, statutory GST, and fee calculations for CampusBite orders.
  */
 
-export const FOOD_GST_RATE = 0.05;
-export const PLATFORM_FEE_STANDARD = 3.00; // Carts >= ₹50
-export const PLATFORM_FEE_SMALL_CART = 5.00; // Carts < ₹50
-export const SMALL_CART_THRESHOLD = 50.00;
-export const MIN_DELIVERY_SUBTOTAL = 35.00;
+import {
+  FOOD_GST_RATE,
+  PLATFORM_FEE_STANDARD,
+  PLATFORM_FEE_SMALL_CART,
+  SMALL_CART_THRESHOLD,
+  MIN_DELIVERY_SUBTOTAL,
+  PLATFORM_FEE_TAKEAWAY,
+  PLATFORM_FEE_DELIVERY,
+  PLATFORM_FEE_LOW,
+  PLATFORM_FEE_HIGH,
+  RESTAURANT_COMMISSION_RATE,
+  COMMISSION_RATE,
+  RIDER_BASE_PAYOUT,
+  RIDER_BATCH_ADDON_PAYOUT,
+  LARGE_CART_THRESHOLD,
+  LARGE_CART_RIDER_BONUS,
+  NIGHT_SURGE_FEE,
+  SMALL_ORDER_THRESHOLD,
+  SMALL_ORDER_FEE,
+} from "./pricingEngine";
 
-export const PLATFORM_FEE_TAKEAWAY = 2.00;
-export const PLATFORM_FEE_DELIVERY = 3.00;
-export const PLATFORM_FEE_LOW = 2.00;
-export const PLATFORM_FEE_HIGH = 3.00;
+export {
+  FOOD_GST_RATE,
+  PLATFORM_FEE_STANDARD,
+  PLATFORM_FEE_SMALL_CART,
+  SMALL_CART_THRESHOLD,
+  MIN_DELIVERY_SUBTOTAL,
+  PLATFORM_FEE_TAKEAWAY,
+  PLATFORM_FEE_DELIVERY,
+  PLATFORM_FEE_LOW,
+  PLATFORM_FEE_HIGH,
+  RESTAURANT_COMMISSION_RATE,
+  COMMISSION_RATE,
+  RIDER_BASE_PAYOUT,
+  RIDER_BATCH_ADDON_PAYOUT,
+  LARGE_CART_THRESHOLD,
+  LARGE_CART_RIDER_BONUS,
+  NIGHT_SURGE_FEE,
+  SMALL_ORDER_THRESHOLD,
+  SMALL_ORDER_FEE,
+};
 export const DELIVERY_FEE_HOSTEL_BATCH = 15.00;
 export const DELIVERY_FEE_STANDARD = 15.00;
-export const RESTAURANT_COMMISSION_RATE = 0.18;
-export const COMMISSION_RATE = 0.18;
 export const BUDGET_MEAL_COMMISSION_RATE = 0.18;
 export const DELIVERY_FEE = 15.00;
 export const TECH_FEE_TIER_LOW = 2.00;
 export const TECH_FEE_TIER_HIGH = 3.00;
 export const STANDARD_COMMISSION_RATE = 0.18;
 export const ONLINE_PG_FEE_RATE = 0.0236;
-
-// Courier Compensation & Incentive Constants
-export const RIDER_BASE_PAYOUT = 20.00; // Primary drop wage (₹20.00)
-export const RIDER_BATCH_ADDON_PAYOUT = 14.00; // Secondary/subsequent drop add-on wage (₹14.00)
-export const LARGE_CART_THRESHOLD = 150.00; // Food subtotal threshold for heavy cart bonus (₹150.00)
-export const LARGE_CART_RIDER_BONUS = 5.00; // Extra bonus for orders with subtotal >= ₹150 (+₹5.00)
-export const NIGHT_SURGE_FEE = 10.00; // Night surge (9:30 PM - 1:00 AM IST) 100% to rider (+₹10.00)
 export const DELIVERY_PARTNER_SHARE_RATE = 0.85; // Legacy / reference rate
 
 // Upgraded Courier Streak Milestones
@@ -36,9 +58,6 @@ export const MILESTONE_TIER_1 = { count: 3, bonus: 20.0 };   // 3 drops = +₹20
 export const MILESTONE_TIER_2 = { count: 6, bonus: 50.0 };   // 6 drops = +₹50
 export const MILESTONE_TIER_3 = { count: 10, bonus: 100.0 }; // 10 drops = +₹100
 export const RIDER_MILESTONES = [MILESTONE_TIER_1, MILESTONE_TIER_2, MILESTONE_TIER_3];
-
-export const SMALL_ORDER_THRESHOLD = 50.00;
-export const SMALL_ORDER_FEE = 0.00;
 
 /**
  * Calculates canonical courier payout: ₹20 base (+₹5 if subtotal >= ₹150) or ₹14 batch add-on + surge + 100% tip.
@@ -133,10 +152,10 @@ export function calculateActiveRunWages(
     const bId = String(o.batch_id || "").trim();
     const loc = String(
       o.delivery_location?.building ||
-        o.hostel_block ||
-        o.delivery_address ||
-        o.address ||
-        ""
+      o.hostel_block ||
+      o.delivery_address ||
+      o.address ||
+      ""
     )
       .toLowerCase()
       .trim();

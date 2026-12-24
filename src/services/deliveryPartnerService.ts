@@ -403,6 +403,10 @@ export function recordDeliveredOrderCash(
   return updated;
 }
 
+/**
+ * @deprecated Riders must use `submitRunnerRemittance` (backend `PENDING_VERIFICATION` flow).
+ * Retained temporarily for admin/legacy unit-test compatibility only.
+ */
 export function remitRiderDues(
   phone?: string,
   amountRemitted?: number,
@@ -464,6 +468,50 @@ export function remitRiderDues(
   }
 
   return updated;
+}
+
+export interface RunnerRemittanceResponse {
+  success: boolean;
+  id: string;
+  status: "PENDING_VERIFICATION" | string;
+  amount: number;
+  utr_number: string;
+  message: string;
+}
+
+/**
+ * Submits a runner-initiated Cash-in-Hand remittance request to the backend
+ * with a mandatory UTR / UPI transaction reference.
+ * Creates a PENDING_VERIFICATION record for Admin approval and NEVER clears
+ * CIH dues client-side.
+ */
+export async function submitRunnerRemittance(
+  amount: number,
+  utrRef: string,
+  phone?: string,
+  notes?: string
+): Promise<RunnerRemittanceResponse> {
+  const cleanUtr = (utrRef || "").trim();
+  if (cleanUtr.length < 6) {
+    throw new Error(
+      "Please enter a valid UTR / UPI transaction reference (minimum 6 characters)."
+    );
+  }
+  const cleanAmount = Number(amount);
+  if (!Number.isFinite(cleanAmount) || cleanAmount <= 0) {
+    throw new Error("Please enter a valid remittance amount greater than zero.");
+  }
+
+  return authJson<RunnerRemittanceResponse>("/courier/remittances", {
+    role: "delivery_partner",
+    method: "POST",
+    body: JSON.stringify({
+      amount: Number(cleanAmount.toFixed(2)),
+      utr_number: cleanUtr,
+      phone: phone?.trim() || undefined,
+      notes: notes?.trim() || undefined,
+    }),
+  });
 }
 
 export async function getDeliveryStatus(phone: string) {

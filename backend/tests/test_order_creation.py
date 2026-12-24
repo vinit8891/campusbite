@@ -13,6 +13,21 @@ from app.auth.security import create_access_token
 from app.auth.roles import CUSTOMER
 
 
+def _make_mock_db(menu_doc=None, coupon_doc=None):
+    """Creates a mock MongoDB where each collection name maps to its own AsyncMock/MagicMock."""
+    menu_col = MagicMock()
+    menu_col.find_one = AsyncMock(return_value=menu_doc)
+    coupons_col = MagicMock()
+    coupons_col.find_one = AsyncMock(return_value=coupon_doc)
+    coupons_col.update_one = AsyncMock()
+    default_col = MagicMock()
+    default_col.find_one = AsyncMock(return_value=None)
+    cols = {"menu": menu_col, "coupons": coupons_col}
+    db = MagicMock()
+    db.__getitem__.side_effect = lambda name: cols.get(name, default_col)
+    return db, menu_col, coupons_col
+
+
 @pytest.fixture
 def client():
     return TestClient(app)
@@ -67,12 +82,14 @@ def test_order_creation_flat_coupon(client, customer_auth_headers):
 
     created_oid = str(ObjectId())
 
-    with patch("app.routes.order.database") as mock_db, \
+    mock_db, _menu_col, coupons_col = _make_mock_db(
+        menu_doc={"_id": "item1", "name": "Veg Thali", "price": 49.0, "available": True},
+        coupon_doc=mock_coupon,
+    )
+
+    with patch("app.routes.order.database", mock_db), \
          patch("app.routes.order.create_order", AsyncMock(return_value=created_oid)) as mock_create_order, \
          patch("app.routes.order.schedule_notification", MagicMock()):
-        
-        mock_db["coupons"].find_one = AsyncMock(return_value=mock_coupon)
-        mock_db["coupons"].update_one = AsyncMock()
 
         resp = client.post("/orders", json=payload, headers=customer_auth_headers)
         assert resp.status_code == 200, resp.text
@@ -80,7 +97,7 @@ def test_order_creation_flat_coupon(client, customer_auth_headers):
         assert data["message"] == "Order placed successfully"
 
         # Verify coupon used_count incremented
-        mock_db["coupons"].update_one.assert_awaited_once_with(
+        coupons_col.update_one.assert_awaited_once_with(
             {"_id": coupon_id},
             {"$inc": {"used_count": 1}},
         )
@@ -88,6 +105,10 @@ def test_order_creation_flat_coupon(client, customer_auth_headers):
         # Verify persisted order document received correct breakdown
         created_data = mock_create_order.call_args[0][0]
         assert created_data["items_subtotal"] == 60.0
+        assert created_data["base_items_subtotal"] == 49.0
+        assert created_data["items"][0]["base_price"] == 49.0
+        assert created_data["items"][0]["price"] == 60.0
+        assert created_data["items"][0]["unit_price"] == 60.0
         assert created_data["gst"] == 3.0
         assert created_data["delivery_fee"] == 15.0
         assert created_data["platform_fee"] == 3.0
@@ -132,12 +153,14 @@ def test_order_creation_percentage_coupon_with_max_discount(client, customer_aut
 
     created_oid = str(ObjectId())
 
-    with patch("app.routes.order.database") as mock_db, \
+    mock_db, _menu_col, _coupons_col = _make_mock_db(
+        menu_doc={"_id": "item1", "name": "Biryani", "price": 82.0, "available": True},
+        coupon_doc=mock_coupon,
+    )
+
+    with patch("app.routes.order.database", mock_db), \
          patch("app.routes.order.create_order", AsyncMock(return_value=created_oid)) as mock_create_order, \
          patch("app.routes.order.schedule_notification", MagicMock()):
-        
-        mock_db["coupons"].find_one = AsyncMock(return_value=mock_coupon)
-        mock_db["coupons"].update_one = AsyncMock()
 
         resp = client.post("/orders", json=payload, headers=customer_auth_headers)
         assert resp.status_code == 200, resp.text
@@ -181,18 +204,20 @@ def test_order_creation_coupon_below_min_order_value_ignored(client, customer_au
 
     created_oid = str(ObjectId())
 
-    with patch("app.routes.order.database") as mock_db, \
+    mock_db, _menu_col, coupons_col = _make_mock_db(
+        menu_doc={"_id": "item1", "name": "Sandwich", "price": 32.0, "available": True},
+        coupon_doc=mock_coupon,
+    )
+
+    with patch("app.routes.order.database", mock_db), \
          patch("app.routes.order.create_order", AsyncMock(return_value=created_oid)) as mock_create_order, \
          patch("app.routes.order.schedule_notification", MagicMock()):
-        
-        mock_db["coupons"].find_one = AsyncMock(return_value=mock_coupon)
-        mock_db["coupons"].update_one = AsyncMock()
 
         resp = client.post("/orders", json=payload, headers=customer_auth_headers)
         assert resp.status_code == 200, resp.text
 
         # update_one should NOT have been called
-        mock_db["coupons"].update_one.assert_not_awaited()
+        coupons_col.update_one.assert_not_awaited()
 
         created_data = mock_create_order.call_args[0][0]
         assert created_data["discount_amount"] == 0.0
@@ -228,6 +253,9 @@ def test_order_creation_cash_roundoff(client, customer_auth_headers):
          patch("app.routes.order.create_order", AsyncMock(return_value=created_oid)) as mock_create_order, \
          patch("app.routes.order.schedule_notification", MagicMock()):
         
+        mock_db["menu"].find_one = AsyncMock(return_value={
+            "_id": "item1", "name": "Poha", "price": 28.0, "available": True
+        })
         resp = client.post("/orders", json=payload, headers=customer_auth_headers)
         assert resp.status_code == 200, resp.text
 
@@ -258,6 +286,9 @@ def test_order_creation_anti_tamper_rejection(client, customer_auth_headers):
          patch("app.routes.order.create_order", AsyncMock()), \
          patch("app.routes.order.schedule_notification", MagicMock()):
         
+        mock_db["menu"].find_one = AsyncMock(return_value={
+            "_id": "item1", "name": "Thali", "price": 49.0, "available": True
+        })
         resp = client.post("/orders", json=payload, headers=customer_auth_headers)
         assert resp.status_code == 400
         assert "Order amount mismatch" in resp.json()["detail"]
@@ -290,6 +321,9 @@ def test_order_creation_takeaway_fulfillment(client, customer_auth_headers):
          patch("app.routes.order.create_order", AsyncMock(return_value=created_oid)) as mock_create_order, \
          patch("app.routes.order.schedule_notification", MagicMock()):
         
+        mock_db["menu"].find_one = AsyncMock(return_value={
+            "_id": "item1", "name": "Fried Rice", "price": 41.0, "available": True
+        })
         resp = client.post("/orders", json=payload, headers=customer_auth_headers)
         assert resp.status_code == 200, resp.text
 
@@ -327,24 +361,25 @@ def test_order_creation_campus60_coupon_with_subtotal_61(client, customer_auth_h
 
     created_oid = str(ObjectId())
 
-    with patch("app.routes.order.database") as mock_db, \
+    mock_coupon = {
+        "_id": ObjectId(),
+        "code": "CAMPUS60",
+        "discount_type": "flat",
+        "discount_value": 60.0,
+        "min_order_value": 60.0,
+        "max_discount": 60.0,
+        "is_active": True,
+        "usage_limit": 1000,
+        "used_count": 0,
+    }
+    mock_db, _menu_col, _coupons_col = _make_mock_db(
+        menu_doc={"_id": "item1", "name": "Chole Bhature", "price": 50.0, "available": True},
+        coupon_doc=mock_coupon,
+    )
+
+    with patch("app.routes.order.database", mock_db), \
          patch("app.routes.order.create_order", AsyncMock(return_value=created_oid)) as mock_create_order, \
          patch("app.routes.order.schedule_notification", MagicMock()):
-
-        # Return active CAMPUS60 coupon with min_order_value 60.0
-        mock_coupon = {
-            "_id": ObjectId(),
-            "code": "CAMPUS60",
-            "discount_type": "flat",
-            "discount_value": 60.0,
-            "min_order_value": 60.0,
-            "max_discount": 60.0,
-            "is_active": True,
-            "usage_limit": 1000,
-            "used_count": 0,
-        }
-        mock_db["coupons"].find_one = AsyncMock(return_value=mock_coupon)
-        mock_db["coupons"].update_one = AsyncMock()
 
         resp = client.post("/orders", json=payload, headers=customer_auth_headers)
         assert resp.status_code == 200, resp.text
@@ -376,24 +411,25 @@ def test_order_creation_camous60_typo_and_case_insensitive(client, customer_auth
 
     created_oid = str(ObjectId())
 
-    with patch("app.routes.order.database") as mock_db, \
+    mock_coupon = {
+        "_id": ObjectId(),
+        "code": "CAMPUS60",
+        "discount_type": "flat",
+        "discount_value": 60.0,
+        "min_order_value": 60.0,
+        "max_discount": 60.0,
+        "is_active": True,
+        "usage_limit": 1000,
+        "used_count": 0,
+    }
+    mock_db, _menu_col, _coupons_col = _make_mock_db(
+        menu_doc={"_id": "item1", "name": "Chole Bhature", "price": 50.0, "available": True},
+        coupon_doc=mock_coupon,
+    )
+
+    with patch("app.routes.order.database", mock_db), \
          patch("app.routes.order.create_order", AsyncMock(return_value=created_oid)) as mock_create_order, \
          patch("app.routes.order.schedule_notification", MagicMock()):
-
-        # Verify hardcoded fallback was removed: active coupon must exist in DB
-        mock_coupon = {
-            "_id": ObjectId(),
-            "code": "CAMPUS60",
-            "discount_type": "flat",
-            "discount_value": 60.0,
-            "min_order_value": 60.0,
-            "max_discount": 60.0,
-            "is_active": True,
-            "usage_limit": 1000,
-            "used_count": 0,
-        }
-        mock_db["coupons"].find_one = AsyncMock(return_value=mock_coupon)
-        mock_db["coupons"].update_one = AsyncMock()
 
         resp = client.post("/orders", json=payload, headers=customer_auth_headers)
         assert resp.status_code == 200, resp.text

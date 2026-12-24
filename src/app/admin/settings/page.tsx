@@ -103,7 +103,7 @@ export default function AdminSettingsPage() {
               <ShieldCheck className="h-4 w-4 text-amber-600" />
             </div>
             <p className="mt-3 text-lg font-bold text-stone-900">
-              18% GST / Take-Rate
+              5% Food GST • 18% Platform Commission
             </p>
             <p className="mt-1 text-xs text-stone-500">
               9:00 PM daily EOD ledgering & Tue/Fri batch disbursals.

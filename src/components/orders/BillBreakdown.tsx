@@ -3,6 +3,13 @@
 import React from "react";
 import type { Order } from "@/types/orders";
 import { formatINR } from "@/lib/formatters";
+import {
+  BATCH_DELIVERY_FEE,
+  FOOD_GST_RATE,
+  PLATFORM_FEE_DELIVERY,
+  PLATFORM_FEE_TAKEAWAY,
+  resolveOrderLineUnitPrice,
+} from "@/lib/pricingEngine";
 
 export interface BillBreakdownProps {
   order: Partial<Order> | null | undefined;
@@ -10,31 +17,61 @@ export interface BillBreakdownProps {
 }
 
 export function BillBreakdown({ order, className = "" }: BillBreakdownProps) {
-  // Calculate subtotal dynamically as the true sum of all ordered items
-  const calculatedSubtotal = Array.isArray(order?.items)
-    ? order.items.reduce(
-        (sum, item) =>
-          sum + Number(item.price || 0) * Number(item.quantity || 1),
-        0
+  const normFulfillment = String(
+    (order as { fulfillment_mode?: string })?.fulfillment_mode ||
+      order?.delivery_type ||
+      "delivery"
+  ).toLowerCase();
+  const isTakeaway =
+    normFulfillment === "takeaway" ||
+    normFulfillment === "counter_takeaway" ||
+    normFulfillment === "pickup";
+
+  // Calculate subtotal dynamically using stored calibrated line-item prices (no double-markup)
+  const calculatedSubtotal = Array.isArray(order?.items) && order.items.length > 0
+    ? Number(
+        order.items
+          .reduce(
+            (sum, item) =>
+              sum +
+              resolveOrderLineUnitPrice(
+                item as { price?: number; unit_price?: number; base_price?: number; is_calibrated_price?: boolean }
+              ) *
+                Number(item.quantity || 1),
+            0
+          )
+          .toFixed(2)
       )
     : Number(order?.items_subtotal || 0);
 
   const deliveryCharge = Number(
-    order?.delivery_fee != null ? order.delivery_fee : 15.0
+    order?.delivery_fee != null
+      ? order.delivery_fee
+      : isTakeaway
+      ? 0.0
+      : BATCH_DELIVERY_FEE
   );
   const platformFee = Number(
-    order?.platform_fee != null ? order.platform_fee : 3.0
+    order?.platform_fee != null
+      ? order.platform_fee
+      : isTakeaway
+      ? PLATFORM_FEE_TAKEAWAY
+      : PLATFORM_FEE_DELIVERY
   );
   const gst = Number(
     order?.gst != null
       ? order.gst
-      : (calculatedSubtotal * 0.05).toFixed(2)
+      : (calculatedSubtotal * FOOD_GST_RATE).toFixed(2)
   );
   const tip = Number(order?.tip_amount || 0);
   const discount = Number(order?.discount_amount || 0);
+  const roundOff = Number((order as { round_off?: number })?.round_off || 0);
 
   const calculatedTotal = Number(
-    (calculatedSubtotal + deliveryCharge + platformFee + gst + tip - discount).toFixed(2)
+    Math.max(
+      0,
+      calculatedSubtotal + deliveryCharge + platformFee + gst + tip - discount + roundOff
+    ).toFixed(2)
   );
   const totalAmount = Number(
     order?.total_amount != null
@@ -76,7 +113,7 @@ export function BillBreakdown({ order, className = "" }: BillBreakdownProps) {
         </div>
 
         <div className="flex items-center justify-between text-stone-500">
-          <span>GST (5%)</span>
+          <span>Food GST (5%)</span>
           <span className="font-medium text-stone-800">₹{formatINR(gst)}</span>
         </div>
 
@@ -91,6 +128,15 @@ export function BillBreakdown({ order, className = "" }: BillBreakdownProps) {
           <div className="flex items-center justify-between text-emerald-600 font-medium">
             <span>Discount</span>
             <span>-₹{formatINR(discount)}</span>
+          </div>
+        )}
+
+        {roundOff !== 0 && (
+          <div className="flex items-center justify-between text-stone-500">
+            <span>Cash Round Off</span>
+            <span className="font-medium text-stone-800">
+              {roundOff > 0 ? `+₹${formatINR(roundOff)}` : `-₹${formatINR(Math.abs(roundOff))}`}
+            </span>
           </div>
         )}
 
@@ -109,4 +155,3 @@ export function BillBreakdown({ order, className = "" }: BillBreakdownProps) {
 }
 
 export default BillBreakdown;
-

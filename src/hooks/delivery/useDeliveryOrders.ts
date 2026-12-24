@@ -273,18 +273,10 @@ export function useDeliveryOrders() {
         );
         return;
       }
-      console.warn("Status update fallback handled:", err);
-      // Keep optimistic status on error, do NOT rollback
-      setOrders((prev) =>
-        prev.map((ord) => {
-          const matches =
-            ord._id === id || (ord as { id?: string }).id === id;
-          return matches ? { ...ord, status: nextStatus } : ord;
-        })
-      );
-      if (typeof window !== "undefined") {
-        window.dispatchEvent(new Event("delivery_state_changed"));
-      }
+      const errMsg =
+        err instanceof Error ? err.message : "Failed to update order status.";
+      toast.error(errMsg);
+      await loadOrders(currentFilters());
     } finally {
       setIsUpdating(false);
     }
@@ -297,7 +289,7 @@ export function useDeliveryOrders() {
       setVerifying(true);
       setOtpError("");
 
-      await verifyDeliveryOTP(otpOrderId, Number(otp));
+      await verifyDeliveryOTP(otpOrderId, Number(otp), collectionMode);
 
       // Record COD collection & rider wages upon OTP verification
       const deliveredOrder = orders.find(

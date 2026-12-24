@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { Order, OrderOtp } from "@/types/orders";
 import { isActiveStatus } from "@/lib/orderDomain";
 import { formatOrderDate } from "@/lib/formatters";
-import { getCalibratedAppPrice } from "@/lib/pricingEngine";
+import { resolveOrderLineUnitPrice } from "@/lib/pricingEngine";
 
 import { formatPaymentMethod } from "@/lib/paymentLabels";
 import { ROUTES, orderDetailsPath, trackOrderPath } from "@/lib/routes";
@@ -115,7 +115,9 @@ export function OrderCard({
 
           <div className="space-y-2">
             {items.map((item, idx) => {
-              const calibratedUnit = getCalibratedAppPrice(item.price);
+              const calibratedUnit = resolveOrderLineUnitPrice(
+                item as { price?: number; unit_price?: number; base_price?: number; is_calibrated_price?: boolean }
+              );
               const itemTotal = calibratedUnit * item.quantity;
               return (
                 <div

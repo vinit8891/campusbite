@@ -37,10 +37,9 @@ export async function handleOnlinePayment({
     return;
   }
 
-  // 1. Create Order on Backend
+  // 1. Create Order on Backend (authoritative amount computed server-side; never send client-trusted amount)
   const { data: rzpData } = await api.post("/payments/create-order", {
     order_id: createdOrderId,
-    amount: totalAmount,
   });
 
   // 2. Open Razorpay Modal

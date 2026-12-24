@@ -23,7 +23,7 @@ import { formatINR } from "@/lib/formatters";
 import { getDeliveryPartnerSession } from "@/lib/authTokens";
 import {
   getRiderCashReconciliation,
-  remitRiderDues,
+  submitRunnerRemittance,
   getDeliveryStats,
   type RiderCashReconciliation,
 } from "@/services/deliveryPartnerService";
@@ -65,6 +65,7 @@ export function DeliveryCashReconciliation({
   // Remittance Modal State
   const [showRemitModal, setShowRemitModal] = useState(false);
   const [remitAmount, setRemitAmount] = useState<string>("");
+  const [utrRef, setUtrRef] = useState<string>("");
   const [copiedUpi, setCopiedUpi] = useState(false);
   const [isSubmittingRemit, setIsSubmittingRemit] = useState(false);
   const [countdownText, setCountdownText] = useState("");
@@ -189,16 +190,22 @@ export function DeliveryCashReconciliation({
       return;
     }
 
+    const cleanUtr = utrRef.trim();
+    if (cleanUtr.length < 6) {
+      toast.error("Please enter a valid UTR / UPI transaction reference (min 6 characters).");
+      return;
+    }
+
     try {
       setIsSubmittingRemit(true);
       const phone = partner?.phone;
-      const updated = remitRiderDues(phone, amountNum);
-      setCih(updated);
+      await submitRunnerRemittance(amountNum, cleanUtr, phone);
 
-      toast.success("Dues remittance confirmed!", {
-        description: `Successfully cleared ₹${amountNum.toFixed(2)} from your Cash-In-Hand balance.`,
+      toast.success("Remittance submitted — pending admin verification", {
+        description: `UTR ${cleanUtr} for ₹${amountNum.toFixed(2)} sent for approval. Your CIH balance updates once verified by Admin.`,
       });
 
+      setUtrRef("");
       setShowRemitModal(false);
 
       if (typeof window !== "undefined") {
@@ -206,12 +213,16 @@ export function DeliveryCashReconciliation({
       }
 
       if (onRemitSuccess) {
-        await onRemitSuccess(updated);
+        await onRemitSuccess(cih);
       }
 
       await syncBalances();
     } catch (err) {
-      toast.error("Failed to record remittance. Please try again.");
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Failed to submit remittance. Please try again."
+      );
     } finally {
       setIsSubmittingRemit(false);
     }
@@ -627,18 +638,40 @@ export function DeliveryCashReconciliation({
               </p>
             </div>
 
+            {/* Mandatory UTR / UPI Reference Input */}
+            <div className="mt-3 space-y-1.5">
+              <label
+                htmlFor="recon-remit-utr-input"
+                className="block text-xs font-bold text-stone-700"
+              >
+                UPI Transaction / UTR Reference <span className="text-rose-500">*</span>
+              </label>
+              <input
+                id="recon-remit-utr-input"
+                type="text"
+                value={utrRef}
+                onChange={(e) => setUtrRef(e.target.value)}
+                className="w-full rounded-xl border border-stone-300 bg-white py-2.5 px-3.5 text-sm font-mono font-bold text-stone-900 focus:border-orange-500 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+                placeholder="e.g. 432198765432"
+                required
+              />
+              <p className="text-[11px] text-stone-500">
+                Remittances stay pending until Admin verifies this UTR.
+              </p>
+            </div>
+
             {/* Confirmation CTA */}
             <div className="mt-6 flex flex-col gap-2.5">
               <button
                 type="button"
                 onClick={() => void handleConfirmRemittance()}
-                disabled={isSubmittingRemit || parseFloat(remitAmount || "0") <= 0}
+                disabled={isSubmittingRemit || parseFloat(remitAmount || "0") <= 0 || utrRef.trim().length < 6}
                 className="w-full inline-flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 hover:bg-emerald-700 py-3 px-4 text-sm font-black text-white shadow-lg shadow-emerald-600/30 transition active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
               >
                 <ShieldCheck className="h-5 w-5" />
                 {isSubmittingRemit
-                  ? "Recording Remittance..."
-                  : `Confirm Remitted ₹${parseFloat(remitAmount || "0").toFixed(2)}`}
+                  ? "Submitting Remittance..."
+                  : `Submit Remittance ₹${parseFloat(remitAmount || "0").toFixed(2)}`}
               </button>
 
               <button
