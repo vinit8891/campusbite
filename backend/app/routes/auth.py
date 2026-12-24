@@ -1,3 +1,4 @@
+import hmac
 import os
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
@@ -162,9 +163,9 @@ async def admin_login(request: Request, user: UserLogin):
     ip = client_ip(request)
     login_guard.assert_not_blocked(ip, email)
 
-    if (
-        email != admin_email.lower()
-        or user.password != admin_password
+    if not (
+        hmac.compare_digest(email, admin_email.lower())
+        and hmac.compare_digest(user.password, admin_password)
     ):
         login_guard.record_failure(ip, email)
         raise HTTPException(
@@ -221,21 +222,10 @@ async def forgot_password(
 
     if account:
         token = create_password_reset_token(email=normalized_email, role=role)
-        # Determine frontend URL
-        frontend_base = (os.getenv("FRONTEND_URL") or "").strip()
-        if not frontend_base:
-            header_url = (request.headers.get("origin") or "").strip()
-            if not header_url:
-                referer = (request.headers.get("referer") or "").strip()
-                if referer:
-                    from urllib.parse import urlsplit
-                    parsed = urlsplit(referer)
-                    if parsed.scheme and parsed.netloc:
-                        header_url = f"{parsed.scheme}://{parsed.netloc}"
-                    else:
-                        header_url = referer
-            frontend_base = header_url or "https://campusbite-beta.vercel.app"
-
+        # Build reset link strictly from trusted FRONTEND_URL config (never from untrusted Origin/Referer headers)
+        frontend_base = (
+            os.getenv("FRONTEND_URL") or "https://campusbite-beta.vercel.app"
+        ).strip()
         reset_link = f"{frontend_base.rstrip('/')}/reset-password?token={token}&role={role}"
 
         customer_name = account.get(name_field) or "User"

@@ -246,6 +246,7 @@ def test_courier_otp_rate_limiting_and_lockout(client, courier_headers):
         "failed_otp_attempts": 0,
         "status": "out_for_delivery",
         "otp_verified": False,
+        "delivery_partner": {"phone": "9876543210"},
     }
 
     mock_orders_col = MagicMock()
@@ -294,6 +295,7 @@ def test_courier_otp_successful_handover(client, courier_headers):
         "failed_otp_attempts": 1,
         "status": "out_for_delivery",
         "otp_verified": False,
+        "delivery_partner": {"phone": "9876543210"},
     }
 
     mock_orders_col = MagicMock()
@@ -314,3 +316,10 @@ def test_courier_otp_successful_handover(client, courier_headers):
         assert data["status"] == "delivered"
         assert data["otp_verified"] is True
         mock_orders_col.update_one.assert_called_once()
+
+        # Verify unauthenticated request is rejected with 401
+        unauth = client.post(
+            f"/courier/orders/{str(order_id)}/verify-otp",
+            json={"submitted_otp": "7890"},
+        )
+        assert unauth.status_code == 401

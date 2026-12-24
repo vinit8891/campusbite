@@ -9,6 +9,7 @@ from app.auth.security import (
 from app.core.brute_force import login_guard
 from app.core.logging import get_logger
 from app.core.rate_limit import client_ip
+from app.core.rate_limiter import limiter
 from app.core.sanitize import sanitize_email
 
 from app.models.delivery_partner import (
@@ -92,9 +93,10 @@ async def register_delivery_partner(
 # ==========================================
 
 @router.post("/login")
+@limiter.limit("5/minute")
 async def login_delivery_partner(
-    data: dict,
     request: Request,
+    data: dict,
 ):
     logger.info("delivery.login request received")
     email = sanitize_email(data.get("email"))

@@ -91,8 +91,70 @@ async def _find_runner_document(identifier: str) -> dict[str, Any] | None:
     return None
 
 
+async def _assert_runner_identity(
+    current_user: dict,
+    runner_id: str | None = None,
+    phone: str | None = None,
+) -> None:
+    """Ensure authenticated DELIVERY_PARTNER owns the runner resource (ADMIN bypasses)."""
+    role = current_user.get("role")
+    if role == ADMIN:
+        return
+    if role != DELIVERY_PARTNER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions for runner agreement resource",
+        )
+
+    token_phone = re.sub(r"\D", "", str(current_user.get("phone") or ""))[-10:]
+    token_email = str(current_user.get("email") or "").strip().lower()
+    token_sub = str(current_user.get("sub") or current_user.get("id") or "").strip()
+
+    if phone:
+        req_phone = re.sub(r"\D", "", str(phone))[-10:]
+        if token_phone and req_phone and req_phone != token_phone:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only access your own runner agreement",
+            )
+
+    clean_id = (runner_id or "").strip()
+    if not clean_id:
+        if phone and token_phone:
+            return
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Unable to verify runner identity",
+        )
+
+    if token_sub and clean_id == token_sub:
+        return
+    if token_email and clean_id.lower() == token_email:
+        return
+    if token_phone and re.sub(r"\D", "", clean_id)[-10:] == token_phone:
+        return
+
+    runner_doc = await _find_runner_document(clean_id)
+    if runner_doc:
+        doc_phone = re.sub(r"\D", "", str(runner_doc.get("phone") or ""))[-10:]
+        doc_email = str(runner_doc.get("email") or "").strip().lower()
+        doc_id = str(runner_doc.get("_id") or "")
+        doc_user_id = str(runner_doc.get("user_id") or "")
+        if (
+            (token_phone and doc_phone == token_phone)
+            or (token_email and doc_email == token_email)
+            or (token_sub and (doc_id == token_sub or doc_user_id == token_sub))
+        ):
+            return
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="You can only access or execute agreements for your own runner account",
+    )
+
+
 async def ensure_runner_agreement_signed(
-    current_user: Annotated[dict, Depends(get_current_user)],
+    current_user: Annotated[dict, Depends(require_roles(DELIVERY_PARTNER, ADMIN))],
 ) -> dict:
     """
     Route Guard Dependency:
@@ -131,13 +193,16 @@ async def ensure_runner_agreement_signed(
 @router.get("/agreement/status", response_model=RunnerAgreementStatusResponse)
 @alias_router.get("/agreement/status", response_model=RunnerAgreementStatusResponse)
 async def get_runner_agreement_status(
+    current_user: Annotated[dict, Depends(require_roles(DELIVERY_PARTNER, ADMIN))],
     runner_id: Annotated[Optional[str], Query()] = None,
     phone: Annotated[Optional[str], Query()] = None,
-    current_user: Annotated[Optional[dict], Depends(get_current_user)] = None,
 ):
     """
     Returns the legal execution status of the delivery partner agreement.
     """
+    if runner_id or phone:
+        await _assert_runner_identity(current_user, runner_id=runner_id, phone=phone)
+
     target_id = (
         runner_id
         or phone
@@ -208,11 +273,13 @@ async def get_runner_agreement_status(
 async def accept_runner_agreement(
     payload: RunnerAgreementAcceptance,
     request: Request,
+    current_user: Annotated[dict, Depends(require_roles(DELIVERY_PARTNER, ADMIN))],
 ):
     """
     Submits affirmative consent to the Runner Master Engagement Terms.
     Extracts client IP, user-agent, logs cryptographic audit record, and updates profile.
     """
+    await _assert_runner_identity(current_user, runner_id=payload.runner_id, phone=payload.phone)
     client_ip = (
         request.headers.get("x-forwarded-for", "").split(",")[0].strip()
         or (request.client.host if request.client else "127.0.0.1")
@@ -280,7 +347,10 @@ async def accept_runner_agreement(
 # ------------------------------------------------------------------------------
 @router.get("/agreement/download-pdf/{runner_id}")
 @alias_router.get("/agreement/download-pdf/{runner_id}")
-async def download_runner_agreement_pdf(runner_id: str):
+async def download_runner_agreement_pdf(
+    runner_id: str,
+    current_user: Annotated[dict, Depends(require_roles(DELIVERY_PARTNER, ADMIN))],
+):
     """
     Automated PDF Export Route:
     Generates and streams a legally executed A4 MoU PDF for the campus runner.
@@ -288,6 +358,8 @@ async def download_runner_agreement_pdf(runner_id: str):
     clean_id = (runner_id or "").strip()
     if not clean_id:
         raise HTTPException(status_code=400, detail="Runner ID is required")
+
+    await _assert_runner_identity(current_user, runner_id=clean_id)
 
     # 1. Query runner_agreements collection
     agreement = await database["runner_agreements"].find_one(
@@ -407,16 +479,19 @@ async def accept_guarded_delivery_order(
 @alias_router.put("/orders/{order_id}/complete")
 async def complete_guarded_delivery_order(
     order_id: str,
+    background_tasks: BackgroundTasks,
     current_user: Annotated[dict, Depends(ensure_runner_agreement_signed)],
     payload: dict | None = Body(default=None),
 ):
     """
-    Marks delivery run complete upon successful recipient handover.
-    Guarded by ensure_runner_agreement_signed.
+    Marks delivery run complete upon valid OTP handover.
+    Delegates to canonical verify_otp endpoint to enforce ownership, OTP check, and COD CIH updates.
     """
-    from app.models.order import update_order_status
-    updated = await update_order_status(order_id, "Delivered")
-    if not updated:
-        raise HTTPException(status_code=404, detail="Order not found")
-    return {"status": "success", "message": "Order marked as delivered", "order_id": order_id}
+    from app.routes.order import verify_otp
+    return await verify_otp(
+        order_id=order_id,
+        background_tasks=background_tasks,
+        current_user=current_user,
+        body=payload or {},
+    )
 

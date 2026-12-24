@@ -22,10 +22,15 @@ def is_razorpay_mock_mode() -> bool:
     """
     Mock mode for local verification without real Razorpay credentials.
 
+    NEVER enabled when ENVIRONMENT is production/prod.
     RAZORPAY_MOCK=0|false|off explicitly disables mock (required for real test or live mode).
     RAZORPAY_MOCK=1|true|on enables mock.
     If unset, mock is used only when KEY_ID starts with rzp_test_mock.
     """
+    env_name = (os.getenv("ENVIRONMENT") or "development").strip().lower()
+    if env_name in {"production", "prod"}:
+        return False
+
     raw = os.getenv("RAZORPAY_MOCK")
     if raw is not None:
         flag = str(raw).strip().lower()

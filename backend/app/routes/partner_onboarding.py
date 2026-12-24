@@ -15,14 +15,16 @@ from fastapi import (
     File,
     HTTPException,
     Query,
+    Request,
     UploadFile,
 )
-from starlette.staticfiles import StaticFiles
+from fastapi.responses import FileResponse
 
 from app.auth.auth import require_roles
-from app.auth.roles import ADMIN
+from app.auth.roles import ADMIN, DELIVERY_PARTNER, RESTAURANT_OWNER
 from app.auth.security import hash_password
 from app.core.logging import get_logger
+from app.core.rate_limiter import limiter
 from app.core.sanitize import sanitize_email
 from app.db.database import database
 from app.schemas.partner_onboarding import (
@@ -239,13 +241,33 @@ async def onboard_courier(
 # 3. Secure KYC & Compliance Document Upload
 # ==============================================================================
 
+ALLOWED_KYC_EXTENSIONS = {".jpg", ".jpeg", ".png", ".pdf"}
+ALLOWED_KYC_MIMES = {"image/jpeg", "image/png", "application/pdf"}
+MAX_KYC_FILE_BYTES = 5 * 1024 * 1024  # 5 MB
+
+
+def _matches_magic_bytes(header: bytes, mime: str) -> bool:
+    if mime == "application/pdf":
+        return header.startswith(b"%PDF-")
+    if mime == "image/png":
+        return header.startswith(b"\x89PNG\r\n\x1a\n")
+    if mime == "image/jpeg":
+        return header.startswith(b"\xff\xd8\xff")
+    return False
+
+
 @router.post("/api/upload/kyc-document")
+@limiter.limit("10/minute")
 async def upload_kyc_document(
+    request: Request,
     file: UploadFile = File(...),
 ):
     """
-    Accepts image (PNG, JPG, WEBP) or PDF documents for partner KYC, FSSAI,
-    Student ID, and Kitchen photos. Saves securely and returns accessible URL.
+    Accepts image (JPEG, PNG) or PDF documents for partner KYC, FSSAI,
+    Student ID, and Kitchen photos.
+    Note: Public pre-signup onboarding endpoint protected by strict MIME,
+    extension, magic-byte, size (5 MB), UUID filename, and rate-limit checks.
+    Files are NOT served statically; retrieval requires authenticated download.
     """
     logger.info("partner_onboarding.upload_doc received filename=%s content_type=%s", file.filename, file.content_type)
 
@@ -253,32 +275,125 @@ async def upload_kyc_document(
         raise HTTPException(status_code=400, detail="No file submitted.")
 
     ext = os.path.splitext(file.filename)[1].lower()
-    allowed_extensions = {".jpg", ".jpeg", ".png", ".webp", ".pdf"}
-
-    if ext not in allowed_extensions:
+    if ext not in ALLOWED_KYC_EXTENSIONS:
         raise HTTPException(
             status_code=400,
-            detail="Unsupported file format. Please upload JPG, PNG, WEBP, or PDF documents.",
+            detail="Unsupported file format. Please upload JPG, PNG, or PDF documents.",
         )
 
-    unique_id = uuid.uuid4().hex[:12]
-    safe_basename = "".join(c for c in os.path.splitext(file.filename)[0] if c.isalnum() or c in ("-", "_"))[:30]
-    generated_filename = f"kyc_{unique_id}_{safe_basename}{ext}"
-    dest_path = os.path.join(UPLOAD_DIR, generated_filename)
+    content_type = (file.content_type or "").lower().strip()
+    if content_type not in ALLOWED_KYC_MIMES:
+        raise HTTPException(
+            status_code=400,
+            detail="Unsupported MIME type. Only image/jpeg, image/png, and application/pdf are allowed.",
+        )
+
+    content = await file.read(MAX_KYC_FILE_BYTES + 1)
+    if len(content) == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(content) > MAX_KYC_FILE_BYTES:
+        raise HTTPException(status_code=413, detail="File too large. Maximum allowed size is 5 MB.")
+
+    if not _matches_magic_bytes(content[:16], content_type):
+        raise HTTPException(
+            status_code=400,
+            detail="File contents do not match the declared file type.",
+        )
+
+    generated_filename = f"{uuid.uuid4().hex}{ext}"
+    dest_path = os.path.realpath(os.path.join(UPLOAD_DIR, generated_filename))
+    real_upload_dir = os.path.realpath(UPLOAD_DIR)
+    if os.path.commonpath([real_upload_dir, dest_path]) != real_upload_dir:
+        raise HTTPException(status_code=400, detail="Invalid upload destination.")
 
     try:
         with open(dest_path, "wb") as buffer:
-            shutil.copyfileobj(file.file, buffer)
+            buffer.write(content)
     except Exception as exc:
         logger.error("Failed to save KYC file error=%s", exc)
         raise HTTPException(status_code=500, detail="Failed to save uploaded document.") from exc
 
-    file_url = f"/uploads/kyc/{generated_filename}"
+    file_url = f"/api/uploads/kyc/{generated_filename}"
     return {
         "success": True,
         "file_url": file_url,
         "filename": generated_filename,
     }
+
+
+@router.get("/api/uploads/kyc/{filename}")
+async def download_kyc_document(
+    filename: str,
+    current_user: Annotated[
+        dict, Depends(require_roles(ADMIN, RESTAURANT_OWNER, DELIVERY_PARTNER))
+    ],
+):
+    """
+    Authenticated KYC document retrieval endpoint (replaces public static /uploads mount).
+    Admin can view any KYC document; partners/runners can only access files linked to their own record.
+    """
+    safe_name = os.path.basename((filename or "").strip())
+    if not safe_name or safe_name != filename or ".." in filename:
+        raise HTTPException(status_code=400, detail="Invalid filename.")
+
+    ext = os.path.splitext(safe_name)[1].lower()
+    if ext not in ALLOWED_KYC_EXTENSIONS:
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    real_upload_dir = os.path.realpath(UPLOAD_DIR)
+    file_path = os.path.realpath(os.path.join(real_upload_dir, safe_name))
+    if os.path.commonpath([real_upload_dir, file_path]) != real_upload_dir:
+        raise HTTPException(status_code=400, detail="Invalid file path.")
+
+    if current_user.get("role") != ADMIN:
+        user_email = str(current_user.get("email") or current_user.get("sub") or "").strip().lower()
+        user_phone = str(current_user.get("phone") or "").strip()
+        target_url = f"/api/uploads/kyc/{safe_name}"
+        legacy_url = f"/uploads/kyc/{safe_name}"
+        url_match = {"$in": [target_url, legacy_url]}
+
+        owns_doc = False
+        if current_user.get("role") == RESTAURANT_OWNER and user_email:
+            owner_doc = await database["restaurants"].find_one({
+                "email": user_email,
+                "$or": [
+                    {"compliance_doc_url": url_match},
+                    {"kitchen_or_stall_photo_url": url_match},
+                ],
+            })
+            owns_doc = owner_doc is not None
+        elif current_user.get("role") == DELIVERY_PARTNER:
+            id_clauses: list[dict[str, Any]] = []
+            if user_email:
+                id_clauses.append({"email": user_email})
+            if user_phone:
+                id_clauses.append({"phone": user_phone})
+            if id_clauses:
+                runner_doc = await database["delivery_partners"].find_one({
+                    "$and": [
+                        {"$or": id_clauses},
+                        {"id_proof_doc_url": url_match},
+                    ]
+                })
+                owns_doc = runner_doc is not None
+
+        if not owns_doc:
+            raise HTTPException(status_code=403, detail="Insufficient permissions to access this KYC document.")
+
+    if not os.path.isfile(file_path):
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    media_map = {
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".png": "image/png",
+        ".pdf": "application/pdf",
+    }
+    return FileResponse(
+        path=file_path,
+        media_type=media_map.get(ext, "application/octet-stream"),
+        filename=safe_name,
+    )
 
 
 # ==============================================================================

@@ -1,3 +1,4 @@
+import re
 from typing import Annotated, Any
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
@@ -55,14 +56,22 @@ async def update_order_location(
         )
 
     order = await get_order_by_id(order_id)
-    dest_lat = None
-    dest_lon = None
-    hostel_block = None
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
 
-    if order:
-        dest_lat = order.get("latitude")
-        dest_lon = order.get("longitude")
-        hostel_block = order.get("hostel_block")
+    if current_user.get("role") == DELIVERY_PARTNER:
+        partner = order.get("delivery_partner") or {}
+        token_phone = re.sub(r"\D", "", str(current_user.get("phone") or ""))[-10:]
+        partner_phone = re.sub(r"\D", "", str(partner.get("phone") or ""))[-10:]
+        if not partner_phone or not token_phone or partner_phone != token_phone:
+            raise HTTPException(
+                status_code=403,
+                detail="You can only update location for your assigned orders",
+            )
+
+    dest_lat = order.get("latitude")
+    dest_lon = order.get("longitude")
+    hostel_block = order.get("hostel_block")
 
     result = await update_courier_location_service(
         order_id=order_id,
@@ -110,7 +119,14 @@ async def get_order_courier_location(
     """
     Get the latest live courier coordinates, distance, and 200m proximity status.
     """
-    result = await get_courier_location_and_proximity(order_id)
+    order = await get_order_by_id(order_id)
+    if not order:
+        raise HTTPException(status_code=404, detail="Order not found")
+
+    from app.routes.order import _assert_order_access
+    _assert_order_access(order, current_user)
+
+    result = await get_courier_location_and_proximity(order_id, order_doc=order)
     if not result:
         raise HTTPException(
             status_code=404,
@@ -394,17 +410,20 @@ async def claim_delivery_order(
 @router.put("/orders/{order_id}/complete")
 async def complete_delivery_order(
     order_id: str,
+    background_tasks: BackgroundTasks,
     current_user: Annotated[dict, Depends(ensure_runner_agreement_signed)],
     payload: dict | None = Body(default=None),
 ):
     """
-    Marks delivery run complete upon successful recipient handover.
-    Blocks if courier agreement is unsigned.
+    Marks delivery run complete upon valid OTP handover.
+    Delegates to canonical verify_otp endpoint to enforce ownership, OTP check, and COD CIH updates.
     """
-    from app.models.order import update_order_status
-    updated = await update_order_status(order_id, "Delivered")
-    if not updated:
-        raise HTTPException(status_code=404, detail="Order not found")
-    return {"status": "success", "message": "Order marked as delivered", "order_id": order_id}
+    from app.routes.order import verify_otp
+    return await verify_otp(
+        order_id=order_id,
+        background_tasks=background_tasks,
+        current_user=current_user,
+        body=payload or {},
+    )
 
 

@@ -256,9 +256,10 @@ app.include_router(settlements_alias_router)
 app.include_router(canteen_payouts_router)
 app.include_router(courier_router)
 
-# Mount local uploads directory
+# Ensure local private KYC uploads directory exists.
+# NOTE: Public unauthenticated StaticFiles("/uploads") mount removed for security;
+# KYC documents are served exclusively via authenticated GET /api/uploads/kyc/{filename}.
 os.makedirs("uploads/kyc", exist_ok=True)
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
 
 
 # ----------------------------------------

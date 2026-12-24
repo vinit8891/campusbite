@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.auth.auth import assert_same_identity, require_roles
 from app.auth.roles import ADMIN, RESTAURANT_OWNER
@@ -75,14 +75,26 @@ async def update_item(
         dict, Depends(require_roles(RESTAURANT_OWNER, ADMIN))
     ],
 ):
+    existing = await get_single_menu_item(item_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Menu item not found")
+
+    existing_email = existing.get("restaurant_email")
+    if not existing_email:
+        raise HTTPException(status_code=403, detail="Menu item owner cannot be verified")
+
     assert_same_identity(
         current_user,
-        email=item.restaurant_email,
+        email=existing_email,
     )
+
+    payload = item.model_dump()
+    if current_user.get("role") != ADMIN:
+        payload["restaurant_email"] = existing_email
 
     await update_menu_item(
         item_id,
-        item.model_dump(),
+        payload,
     )
 
     return {

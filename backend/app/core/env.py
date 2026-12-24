@@ -98,20 +98,64 @@ def validate_environment() -> None:
         missing.append("SECRET_KEY (or JWT_SECRET)")
 
     # Razorpay credentials required unless explicit mock mode
+    env_name = (os.getenv("ENVIRONMENT") or "development").strip().lower()
+    is_prod = env_name in {"production", "prod"}
     razorpay_mock = _is_truthy(os.getenv("RAZORPAY_MOCK"))
     key_id = (os.getenv("RAZORPAY_KEY_ID") or "").strip()
     key_secret = (os.getenv("RAZORPAY_KEY_SECRET") or "").strip()
+    webhook_secret = (os.getenv("RAZORPAY_WEBHOOK_SECRET") or "").strip()
+    secret_key = (os.getenv("SECRET_KEY") or "").strip()
 
-    if not razorpay_mock:
-        # Allow legacy implicit mock when key id is the mock placeholder
-        if key_id.startswith("rzp_test_mock"):
-            razorpay_mock = True
-
-    if not razorpay_mock:
+    if is_prod:
+        prod_errors: list[str] = []
+        if razorpay_mock:
+            prod_errors.append("RAZORPAY_MOCK cannot be enabled in production")
+        if key_id.startswith("rzp_test_"):
+            prod_errors.append("RAZORPAY_KEY_ID cannot be a test key (rzp_test_*) in production")
         if not key_id:
             missing.append("RAZORPAY_KEY_ID")
         if not key_secret:
             missing.append("RAZORPAY_KEY_SECRET")
+        if not webhook_secret:
+            missing.append("RAZORPAY_WEBHOOK_SECRET")
+
+        weak_defaults = {
+            "secret",
+            "changeme",
+            "default",
+            "dev",
+            "test",
+            "campusbite",
+            "campusbite_secret",
+            "your-secret-key",
+        }
+        if secret_key and (len(secret_key) < 32 or secret_key.lower() in weak_defaults):
+            prod_errors.append("SECRET_KEY / JWT_SECRET is too weak or uses a default value in production (min 32 chars required)")
+
+        if prod_errors and not missing:
+            err_msg = "Production safety validation failed: " + "; ".join(prod_errors)
+            logger.error("%s", err_msg)
+            raise EnvironmentValidationError(err_msg)
+        if prod_errors and missing:
+            err_msg = (
+                "Missing required environment variables: "
+                + ", ".join(missing)
+                + "; Production safety validation failed: "
+                + "; ".join(prod_errors)
+            )
+            logger.error("%s", err_msg)
+            raise EnvironmentValidationError(err_msg)
+    else:
+        if not razorpay_mock:
+            # Allow legacy implicit mock only outside production
+            if key_id.startswith("rzp_test_mock"):
+                razorpay_mock = True
+
+        if not razorpay_mock:
+            if not key_id:
+                missing.append("RAZORPAY_KEY_ID")
+            if not key_secret:
+                missing.append("RAZORPAY_KEY_SECRET")
 
     if missing:
         joined = ", ".join(missing)
@@ -124,5 +168,5 @@ def validate_environment() -> None:
 
     logger.info(
         "Environment validation passed (razorpay_mode=%s)",
-        "mock" if razorpay_mock or key_id.startswith("rzp_test_mock") else "configured",
+        "mock" if (not is_prod and (razorpay_mock or key_id.startswith("rzp_test_mock"))) else "configured",
     )

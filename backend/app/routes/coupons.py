@@ -175,20 +175,6 @@ async def _process_coupon_validation(code_raw: str, subtotal_raw: float) -> dict
         "code": {"$regex": regex_pattern, "$options": "i"},
     })
 
-    # Default fallback for CAMPUS60 / CAMOUS60 if not yet in database
-    if not coupon and code in ("CAMPUS60", "CAMOUS60"):
-        coupon = {
-            "code": "CAMPUS60",
-            "discount_type": "flat",
-            "discount_value": 60.0,
-            "min_order_value": 60.0,
-            "min_order_amount": 60.0,
-            "max_discount": 60.0,
-            "is_active": True,
-            "usage_limit": 10000,
-            "used_count": 0,
-        }
-
     if not coupon:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -254,7 +254,8 @@ async def test_platform_guard_blocks_unapproved_courier_access(client, courier_t
         "verification_status": "PENDING_VERIFICATION",
     }
 
-    with patch("app.models.delivery_partner.get_delivery_partner_by_phone", new=AsyncMock(return_value=mock_courier)):
+    with patch("app.models.delivery_partner.get_delivery_partner_by_phone", new=AsyncMock(return_value=mock_courier)), \
+         patch("app.routers.delivery._find_runner_document", new=AsyncMock(return_value={**mock_courier, "agreement_signed": True})):
         resp = client.get(
             "/orders/delivery/available",
             headers={"Authorization": f"Bearer {courier_token}"},

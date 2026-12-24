@@ -12,11 +12,13 @@ With backward-compatible aliases under /payouts and /admin/payouts.
 from __future__ import annotations
 
 from typing import Annotated, Any, Optional
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, Request
+from bson import ObjectId
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 
-from app.auth.auth import get_current_user, require_roles
+from app.auth.auth import require_roles
 from app.auth.roles import ADMIN, RESTAURANT_OWNER
+from app.db.database import database
 from app.services.canteen_ledger_service import (
     get_canteen_daily_ledgers,
     get_canteen_upcoming_disbursal,
@@ -43,6 +45,49 @@ class SettleBatchPayload(BaseModel):
     notes: Optional[str] = None
 
 
+async def _assert_canteen_payout_access(current_user: dict, canteen_id: str) -> None:
+    """Allow ADMIN unconditionally; restrict RESTAURANT_OWNER to their own canteen."""
+    if current_user.get("role") == ADMIN:
+        return
+
+    clean_id = (canteen_id or "").strip()
+    token_email = (current_user.get("email") or current_user.get("sub") or "").strip().lower()
+    token_sub = str(current_user.get("sub") or "").strip()
+
+    if token_email and clean_id.lower() == token_email:
+        return
+    if token_sub and clean_id == token_sub:
+        return
+
+    # Resolve canteen ownership in MongoDB
+    clauses: list[dict[str, Any]] = [
+        {"email": clean_id},
+        {"slug": clean_id},
+        {"canteen_id": clean_id},
+        {"_id": clean_id},
+    ]
+    if ObjectId.is_valid(clean_id):
+        clauses.append({"_id": ObjectId(clean_id)})
+
+    canteen = None
+    for col_name in ("restaurants", "canteens"):
+        doc = await database[col_name].find_one({"$or": clauses})
+        if doc:
+            canteen = doc
+            break
+
+    if canteen:
+        canteen_email = str(canteen.get("email") or canteen.get("owner_email") or "").strip().lower()
+        owner_id = str(canteen.get("owner_id") or canteen.get("user_id") or "").strip()
+        if (token_email and canteen_email == token_email) or (token_sub and owner_id and owner_id == token_sub):
+            return
+
+    raise HTTPException(
+        status_code=403,
+        detail="You can only access payout ledgers for your own canteen",
+    )
+
+
 # -------------------------------------------------------------
 # 1. Canteen Daily Ledgers Endpoint
 # -------------------------------------------------------------
@@ -50,6 +95,7 @@ class SettleBatchPayload(BaseModel):
 @router.get("/payouts/canteen/{canteen_id}/daily-ledgers")
 async def get_canteen_daily_ledgers_endpoint(
     canteen_id: str,
+    current_user: Annotated[dict, Depends(require_roles(RESTAURANT_OWNER, ADMIN))],
     start_date: Annotated[Optional[str], Query()] = None,
     end_date: Annotated[Optional[str], Query()] = None,
     date: Annotated[Optional[str], Query()] = None,
@@ -60,6 +106,7 @@ async def get_canteen_daily_ledgers_endpoint(
     Includes 18% platform take rate, gross food sales, completed orders,
     and individual itemized orders.
     """
+    await _assert_canteen_payout_access(current_user, canteen_id)
     try:
         data = await get_canteen_daily_ledgers(
             canteen_id=canteen_id,
@@ -71,19 +118,7 @@ async def get_canteen_daily_ledgers_endpoint(
         return data
     except Exception as e:
         logger.error("Failed to fetch daily ledgers for %s: %s", canteen_id, e)
-        return {
-            "canteen_id": canteen_id,
-            "canteen_name": canteen_id,
-            "ledgers": [],
-            "total_ledgers": 0,
-            "summary": {
-                "total_gross_sales": 0.0,
-                "total_commission_amount": 0.0,
-                "total_net_payout": 0.0,
-                "total_completed_orders": 0,
-            },
-            "error": str(e),
-        }
+        raise HTTPException(status_code=500, detail=f"Failed to fetch daily ledgers: {str(e)}")
 
 
 # -------------------------------------------------------------
@@ -93,33 +128,19 @@ async def get_canteen_daily_ledgers_endpoint(
 @router.get("/payouts/canteen/{canteen_id}/upcoming-disbursal")
 async def get_canteen_upcoming_disbursal_endpoint(
     canteen_id: str,
+    current_user: Annotated[dict, Depends(require_roles(RESTAURANT_OWNER, ADMIN))],
 ):
     """
     Returns pending accrued balance, next disbursal date (Tue or Fri),
     and linked daily ledger IDs for bank clearance.
     """
+    await _assert_canteen_payout_access(current_user, canteen_id)
     try:
         data = await get_canteen_upcoming_disbursal(canteen_id=canteen_id)
         return data
     except Exception as e:
         logger.error("Failed to fetch upcoming disbursal for %s: %s", canteen_id, e)
-        return {
-            "canteen_id": canteen_id,
-            "canteen_name": canteen_id,
-            "next_disbursal_date": "",
-            "next_disbursal_day": "Tuesday",
-            "formatted_payout_date": "",
-            "accrued_net_balance": 0.0,
-            "accrued_net_earnings": 0.0,
-            "total_gross_sales": 0.0,
-            "commission_rate": 0.18,
-            "total_commission_amount": 0.0,
-            "status_badge": "Queued for Bank Disbursal (T+2 Clearance)",
-            "status": "QUEUED",
-            "pending_ledger_ids": [],
-            "daily_ledgers_count": 0,
-            "error": str(e),
-        }
+        raise HTTPException(status_code=500, detail=f"Failed to fetch upcoming disbursal: {str(e)}")
 
 
 # -------------------------------------------------------------
@@ -129,6 +150,7 @@ async def get_canteen_upcoming_disbursal_endpoint(
 @router.post("/admin/payouts/settle-batch")
 async def admin_settle_batch_endpoint(
     payload: SettleBatchPayload,
+    _: Annotated[dict, Depends(require_roles(ADMIN))],
 ):
     """
     Allows admin to mark a batch or day as SETTLED by providing a UTR/UPI reference ID.
@@ -158,7 +180,9 @@ async def admin_settle_batch_endpoint(
 # -------------------------------------------------------------
 @router.get("/api/v1/admin/payouts/current-batch")
 @router.get("/admin/payouts/current-batch")
-async def admin_get_current_batch_endpoint():
+async def admin_get_current_batch_endpoint(
+    _: Annotated[dict, Depends(require_roles(ADMIN))],
+):
     """
     Returns total sum owed to each canteen for the upcoming Tuesday/Friday batch,
     along with ledger IDs ready for settlement.
@@ -176,6 +200,7 @@ async def admin_get_current_batch_endpoint():
 @router.get("/api/v1/admin/payouts/daily-platform-ledger")
 @router.get("/admin/payouts/daily-platform-ledger")
 async def admin_get_daily_platform_ledger_endpoint(
+    _: Annotated[dict, Depends(require_roles(ADMIN))],
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
 ):
     """

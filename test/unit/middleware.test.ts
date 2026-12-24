@@ -30,7 +30,11 @@ describe("Next.js Edge Route Protection Middleware", () => {
         "/partner/:path*",
         "/partner",
         "/restaurant/dashboard/:path*",
+        "/restaurant/settlements/:path*",
+        "/restaurant/settlements",
         "/delivery/dashboard/:path*",
+        "/delivery/orders/:path*",
+        "/delivery/orders",
         "/delivery/earnings/:path*",
         "/delivery/earnings",
         "/courier/:path*",
@@ -86,6 +90,20 @@ describe("Next.js Edge Route Protection Middleware", () => {
 
     it("redirects unauthenticated delivery dashboard access to /delivery/login", () => {
       const req = createMockRequest("http://localhost:3000/delivery/dashboard/available-orders");
+      const res = middleware(req);
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe("http://localhost:3000/delivery/login");
+    });
+
+    it("redirects unauthenticated /restaurant/settlements access to /restaurant/login", () => {
+      const req = createMockRequest("http://localhost:3000/restaurant/settlements");
+      const res = middleware(req);
+      expect(res.status).toBe(307);
+      expect(res.headers.get("location")).toBe("http://localhost:3000/restaurant/login");
+    });
+
+    it("redirects unauthenticated /delivery/orders access to /delivery/login", () => {
+      const req = createMockRequest("http://localhost:3000/delivery/orders");
       const res = middleware(req);
       expect(res.status).toBe(307);
       expect(res.headers.get("location")).toBe("http://localhost:3000/delivery/login");

@@ -7,6 +7,7 @@ from bson import ObjectId
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Request
 
 from app.auth.auth import assert_same_identity, require_roles
+from app.routers.delivery import ensure_runner_agreement_signed
 from app.core.rate_limiter import limiter
 from app.auth.roles import (
     ADMIN,
@@ -510,20 +511,6 @@ async def add_order(
                 "is_active": True,
             })
 
-        # Default fallback for CAMPUS60 / CAMOUS60 if not yet present in database
-        if not coupon and clean_code in ("CAMPUS60", "CAMOUS60"):
-            coupon = {
-                "code": "CAMPUS60",
-                "discount_type": "flat",
-                "discount_value": 60.0,
-                "min_order_value": 60.0,
-                "min_order_amount": 60.0,
-                "max_discount": 60.0,
-                "is_active": True,
-                "usage_limit": 10000,
-                "used_count": 0,
-            }
-
         if coupon:
             applied_coupon_code = coupon.get("code") or clean_code
             min_val = float(coupon.get("min_order_value") or coupon.get("min_order_amount") or 0.0)
@@ -809,7 +796,7 @@ async def restaurant_orders(
 
 @router.get("/delivery/available")
 async def available_orders(
-    current_user: Annotated[dict, Depends(require_roles(DELIVERY_PARTNER, ADMIN))],
+    current_user: Annotated[dict, Depends(ensure_runner_agreement_signed)],
     q: Annotated[str | None, Query()] = None,
     restaurant: Annotated[str | None, Query()] = None,
     payment_method: Annotated[str | None, Query()] = None,
@@ -929,9 +916,11 @@ async def my_delivery_orders(
 async def accept_delivery(
     order_id: str,
     background_tasks: BackgroundTasks,
-    current_user: Annotated[dict, Depends(require_roles(DELIVERY_PARTNER))],
+    current_user: Annotated[dict, Depends(ensure_runner_agreement_signed)],
     partner: dict | None = Body(default=None),
 ):
+    if current_user.get("role") not in (DELIVERY_PARTNER, ADMIN):
+        raise HTTPException(status_code=403, detail="Only delivery partners can accept orders")
     # Always use authenticated partner identity — fallback to body or DB record
     partner_name = current_user.get("name") or ((partner or {}).get("name") if partner else None)
     partner_phone = current_user.get("phone") or ((partner or {}).get("phone") if partner else None)
@@ -1089,7 +1078,7 @@ async def assign_delivery(
 @router.post("/{order_id}/location")
 async def update_location(
     order_id: str,
-    current_user: Annotated[dict, Depends(require_roles(DELIVERY_PARTNER, ADMIN))],
+    current_user: Annotated[dict, Depends(ensure_runner_agreement_signed)],
     location: dict = Body(...),
 ):
     order = await get_order_by_id(order_id)
@@ -1324,7 +1313,7 @@ async def verify_otp(
     order_id: str,
     background_tasks: BackgroundTasks,
     current_user: Annotated[
-        dict, Depends(require_roles(DELIVERY_PARTNER, ADMIN))
+        dict, Depends(ensure_runner_agreement_signed)
     ],
     body: dict = Body(...),
 ):
@@ -1721,7 +1710,12 @@ async def change_status(
                 status_code=403,
                 detail="You can only update orders assigned to you",
             )
-        if canonical_target not in {"assigned", "picked_up", "out_for_delivery", "delivered"}:
+        if canonical_target == "delivered":
+            raise HTTPException(
+                status_code=400,
+                detail="Delivery partners must verify the customer handover OTP to mark an order as delivered.",
+            )
+        if canonical_target not in {"assigned", "picked_up", "out_for_delivery"}:
             raise HTTPException(
                 status_code=403,
                 detail="Delivery partners cannot set this status",

@@ -380,8 +380,19 @@ def test_order_creation_camous60_typo_and_case_insensitive(client, customer_auth
          patch("app.routes.order.create_order", AsyncMock(return_value=created_oid)) as mock_create_order, \
          patch("app.routes.order.schedule_notification", MagicMock()):
 
-        # Simulate fallback or DB coupon
-        mock_db["coupons"].find_one = AsyncMock(return_value=None)
+        # Verify hardcoded fallback was removed: active coupon must exist in DB
+        mock_coupon = {
+            "_id": ObjectId(),
+            "code": "CAMPUS60",
+            "discount_type": "flat",
+            "discount_value": 60.0,
+            "min_order_value": 60.0,
+            "max_discount": 60.0,
+            "is_active": True,
+            "usage_limit": 1000,
+            "used_count": 0,
+        }
+        mock_db["coupons"].find_one = AsyncMock(return_value=mock_coupon)
         mock_db["coupons"].update_one = AsyncMock()
 
         resp = client.post("/orders", json=payload, headers=customer_auth_headers)
@@ -394,9 +405,20 @@ def test_order_creation_camous60_typo_and_case_insensitive(client, customer_auth
 
 
 def test_coupon_validation_api_routes(client):
-    """Verifies both /coupons/validate and /api/coupons/validate return 200 on POST and GET."""
+    """Verifies /coupons/validate and /api/coupons/validate work with DB coupons and reject missing coupons (no hardcoded bypass)."""
+    mock_coupon = {
+        "_id": ObjectId(),
+        "code": "CAMPUS60",
+        "discount_type": "flat",
+        "discount_value": 60.0,
+        "min_order_value": 60.0,
+        "max_discount": 60.0,
+        "is_active": True,
+        "usage_limit": 1000,
+        "used_count": 0,
+    }
     with patch("app.routes.coupons.database") as mock_db:
-        mock_db["coupons"].find_one = AsyncMock(return_value=None)
+        mock_db["coupons"].find_one = AsyncMock(return_value=mock_coupon)
 
         # 1. POST /coupons/validate with subtotal 61
         res1 = client.post("/coupons/validate", json={"code": "CAMPUS60", "subtotal": 61.0})
@@ -421,3 +443,8 @@ def test_coupon_validation_api_routes(client):
         res4 = client.post("/coupons/validate", json={"code": "CAMPUS60", "subtotal": 30.0})
         assert res4.status_code == 400
         assert "Minimum order amount" in res4.json()["detail"]
+
+        # 5. Missing coupon in DB returns 404 (no hardcoded CAMPUS60 bypass)
+        mock_db["coupons"].find_one = AsyncMock(return_value=None)
+        res5 = client.post("/coupons/validate", json={"code": "CAMPUS60", "subtotal": 61.0})
+        assert res5.status_code == 404

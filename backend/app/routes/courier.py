@@ -11,6 +11,7 @@ Ensures every returned order and courier settlement / reconciliation object prov
 """
 
 from datetime import datetime, timezone
+import re
 from typing import Annotated, Any
 from bson import ObjectId
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
@@ -103,6 +104,7 @@ def _get_col(db_obj: Any, col_name: str) -> Any:
         return None
 
 
+# NOTE: Double-prefixed alias routes (/courier/courier/...) kept temporarily for backward compat; flag for Phase 2 cleanup.
 @router.get("/orders/active")
 @router.get("/orders/assigned")
 @router.get("/courier/orders/active")
@@ -118,16 +120,17 @@ async def get_courier_active_orders(
     active_db = db if db is not None else database
     current_user = current_user or {}
 
-    target_courier_id = courier_id or str(
-        current_user.get("_id") or current_user.get("id") or current_user.get("courier_id") or ""
+    auth_id = str(
+        current_user.get("_id") or current_user.get("id") or current_user.get("sub") or current_user.get("courier_id") or ""
     )
+    target_courier_id = courier_id or auth_id
     rider_phone = phone or current_user.get("phone") or ""
 
-    if rider_phone:
-        try:
+    if current_user.get("role") != ADMIN:
+        if courier_id and auth_id and str(courier_id) != auth_id:
+            raise HTTPException(status_code=403, detail="You can only access your own assigned orders")
+        if rider_phone:
             assert_same_identity(current_user, phone=rider_phone)
-        except Exception:
-            pass
 
     orders_col = _get_col(active_db, "orders")
     if orders_col is None:
@@ -572,10 +575,12 @@ async def get_courier_today_milestones(
     }
 
 
+# NOTE: Double-prefixed alias route (/courier/courier/orders/{order_id}/verify-otp) kept temporarily for backward compat; flag for Phase 2 cleanup.
 @router.post("/orders/{order_id}/verify-otp")
 @router.post("/courier/orders/{order_id}/verify-otp")
 async def verify_courier_order_otp(
     order_id: str,
+    current_user: Annotated[dict, Depends(require_roles(DELIVERY_PARTNER, ADMIN))],
     body: dict = Body(default_factory=dict),
     otp: Annotated[str | None, Query()] = None,
     db: Any = Depends(get_database),
@@ -593,6 +598,20 @@ async def verify_courier_order_otp(
         order = await orders_col.find_one({"order_id": order_id})
     if not order:
         raise HTTPException(status_code=404, detail="Order not found")
+
+    if current_user.get("role") == DELIVERY_PARTNER:
+        partner = order.get("delivery_partner") or {}
+        token_phone = re.sub(r"\D", "", str(current_user.get("phone") or ""))[-10:]
+        partner_phone = re.sub(
+            r"\D",
+            "",
+            str(partner.get("phone") or order.get("courier_phone") or ""),
+        )[-10:]
+        if not partner_phone or not token_phone or partner_phone != token_phone:
+            raise HTTPException(
+                status_code=403,
+                detail="You can only verify OTP for your assigned orders",
+            )
 
     failed_attempts = order.get("failed_otp_attempts", 0)
     if failed_attempts >= 5:

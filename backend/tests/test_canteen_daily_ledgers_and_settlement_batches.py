@@ -308,7 +308,21 @@ def test_payout_api_endpoints_routing():
     from fastapi.testclient import TestClient
     from app.main import app
 
+    from app.auth.roles import ADMIN, RESTAURANT_OWNER
+    from app.auth.security import create_access_token
+
     client = TestClient(app)
+    owner_headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': 'rest-taj', 'email': 'taj@campus.edu', 'role': RESTAURANT_OWNER})}"
+    }
+    admin_headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': 'admin@campus.edu', 'email': 'admin@campus.edu', 'role': ADMIN})}"
+    }
+
+    # Unauthenticated calls must be rejected
+    assert client.get("/api/v1/payouts/canteen/rest-taj/daily-ledgers").status_code == 401
+    assert client.post("/api/v1/admin/payouts/settle-batch", json={"utr_number": "UTR1"}).status_code == 401
+    assert client.get("/api/v1/admin/payouts/current-batch", headers=owner_headers).status_code == 403
 
     # 1. GET daily-ledgers
     with patch("app.routes.canteen_payouts.get_canteen_daily_ledgers", new_callable=AsyncMock) as mock_get_ledgers:
@@ -326,11 +340,11 @@ def test_payout_api_endpoints_routing():
         }
 
         # Test both /api/v1 prefix and alias
-        r1 = client.get("/api/v1/payouts/canteen/rest-taj/daily-ledgers")
+        r1 = client.get("/api/v1/payouts/canteen/rest-taj/daily-ledgers", headers=owner_headers)
         assert r1.status_code == 200
         assert r1.json()["canteen_name"] == "Taj Canteen"
 
-        r2 = client.get("/payouts/canteen/rest-taj/daily-ledgers")
+        r2 = client.get("/payouts/canteen/rest-taj/daily-ledgers", headers=admin_headers)
         assert r2.status_code == 200
 
     # 2. GET upcoming-disbursal
@@ -352,14 +366,14 @@ def test_payout_api_endpoints_routing():
             "daily_ledgers_count": 1,
         }
 
-        r3 = client.get("/api/v1/payouts/canteen/rest-taj/upcoming-disbursal")
+        r3 = client.get("/api/v1/payouts/canteen/rest-taj/upcoming-disbursal", headers=owner_headers)
         assert r3.status_code == 200
         data = r3.json()
         assert data["next_disbursal_day"] == "Friday"
         assert data["accrued_net_balance"] == 1500.00
         assert data["status_badge"] == "Queued for Bank Disbursal (T+2 Clearance)"
 
-        r4 = client.get("/payouts/canteen/rest-taj/upcoming-disbursal")
+        r4 = client.get("/payouts/canteen/rest-taj/upcoming-disbursal", headers=admin_headers)
         assert r4.status_code == 200
 
     # 3. POST admin settle-batch
@@ -377,7 +391,7 @@ def test_payout_api_endpoints_routing():
             "utr_number": "UTR9988776655",
             "notes": "Verified NEFT Clearance",
         }
-        r5 = client.post("/api/v1/admin/payouts/settle-batch", json=payload)
+        r5 = client.post("/api/v1/admin/payouts/settle-batch", json=payload, headers=admin_headers)
         assert r5.status_code == 200
         assert r5.json()["success"] is True
         assert r5.json()["utr_number"] == "UTR9988776655"

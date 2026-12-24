@@ -249,6 +249,7 @@ export function middleware(request: NextRequest) {
 
   if (
     pathname.startsWith(ROUTES.RESTAURANT_DASHBOARD) ||
+    pathname.startsWith("/restaurant/settlements") ||
     pathname.startsWith("/partner")
   ) {
     if (!isRestaurant) {
@@ -261,6 +262,7 @@ export function middleware(request: NextRequest) {
   if (
     (pathname.startsWith(ROUTES.DELIVERY_DASHBOARD) ||
       pathname.startsWith(ROUTES.DELIVERY_EARNINGS) ||
+      pathname.startsWith("/delivery/orders") ||
       pathname.startsWith("/courier")) &&
     pathname !== ROUTES.DELIVERY_LOGIN &&
     pathname !== "/courier/login"
@@ -294,7 +296,11 @@ export const config = {
     "/partner/:path*",
     "/partner",
     "/restaurant/dashboard/:path*",
+    "/restaurant/settlements/:path*",
+    "/restaurant/settlements",
     "/delivery/dashboard/:path*",
+    "/delivery/orders/:path*",
+    "/delivery/orders",
     "/delivery/earnings/:path*",
     "/delivery/earnings",
     "/courier/:path*",

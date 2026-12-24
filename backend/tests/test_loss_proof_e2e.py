@@ -212,7 +212,8 @@ def test_courier_claim_rejected_when_cih_exceeds_500(client, courier_auth_header
 
     with patch("app.routes.order.database", mock_db), \
          patch("app.routes.order.get_order_by_id", AsyncMock(return_value=available_order)), \
-         patch("app.routes.order.get_delivery_partner_by_phone", AsyncMock(return_value=locked_courier_doc)):
+         patch("app.routes.order.get_delivery_partner_by_phone", AsyncMock(return_value=locked_courier_doc)), \
+         patch("app.routers.delivery._find_runner_document", AsyncMock(return_value={**locked_courier_doc, "agreement_signed": True})):
 
         resp = client.post(
             f"/orders/delivery/claim-order/{test_order_id}",
@@ -251,6 +252,7 @@ def test_courier_claim_allowed_when_cih_below_500(client, courier_auth_headers):
     with patch("app.routes.order.database", mock_db), \
          patch("app.routes.order.get_order_by_id", AsyncMock(return_value=available_order)), \
          patch("app.routes.order.get_delivery_partner_by_phone", AsyncMock(return_value=active_courier_doc)), \
+         patch("app.routers.delivery._find_runner_document", AsyncMock(return_value={**active_courier_doc, "agreement_signed": True})), \
          patch("app.routes.order.assign_delivery_partner", AsyncMock(return_value=True)), \
          patch("app.routes.order.schedule_notification", MagicMock()):
 

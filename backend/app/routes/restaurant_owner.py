@@ -15,6 +15,7 @@ from app.auth.security import (
 from app.core.brute_force import login_guard
 from app.core.logging import get_logger
 from app.core.rate_limit import client_ip
+from app.core.rate_limiter import limiter
 from app.core.sanitize import sanitize_email
 
 router = APIRouter(
@@ -57,7 +58,8 @@ async def register_owner(owner: RestaurantOwner):
 
 
 @router.post("/login")
-async def login_owner(data: dict, request: Request):
+@limiter.limit("5/minute")
+async def login_owner(request: Request, data: dict):
     logger.info("restaurant_owner.login request received")
 
     email = sanitize_email(data.get("email")) or ""

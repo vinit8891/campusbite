@@ -10,6 +10,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
+from app.auth.roles import CUSTOMER
+from app.auth.security import create_access_token
 
 
 @pytest.fixture
@@ -17,7 +19,59 @@ def client():
     return TestClient(app)
 
 
-def test_create_order_nonexistent(client):
+@pytest.fixture
+def customer_headers():
+    token = create_access_token({
+        "sub": "cust-123",
+        "email": "test@campus.edu",
+        "phone": "9876543210",
+        "role": CUSTOMER,
+    })
+    return {"Authorization": f"Bearer {token}"}
+
+
+@pytest.fixture
+def other_customer_headers():
+    token = create_access_token({
+        "sub": "cust-999",
+        "email": "other@campus.edu",
+        "phone": "9111111111",
+        "role": CUSTOMER,
+    })
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_create_order_unauthenticated(client):
+    """Returns 401 when unauthenticated caller tries to create payment order."""
+    response = client.post(
+        "/payments/create-order",
+        json={"order_id": str(ObjectId()), "amount": 250.0},
+    )
+    assert response.status_code == 401
+
+
+def test_create_order_forbidden_non_owner(client, other_customer_headers):
+    """Returns 403 when authenticated customer does not own the order."""
+    order_id = ObjectId()
+    mock_order = {
+        "_id": order_id,
+        "total_amount": 250.0,
+        "customer_email": "test@campus.edu",
+    }
+    with patch("app.routes.payments.database") as mock_db:
+        mock_orders = AsyncMock()
+        mock_orders.find_one.return_value = mock_order
+        mock_db.__getitem__.return_value = mock_orders
+        mock_db.orders = mock_orders
+        response = client.post(
+            "/payments/create-order",
+            json={"order_id": str(order_id)},
+            headers=other_customer_headers,
+        )
+        assert response.status_code == 403
+
+
+def test_create_order_nonexistent(client, customer_headers):
     """Returns 404 when order cannot be found in MongoDB."""
     with patch("app.routes.payments.database") as mock_db:
         mock_orders = AsyncMock()
@@ -28,12 +82,13 @@ def test_create_order_nonexistent(client):
         response = client.post(
             "/payments/create-order",
             json={"order_id": str(ObjectId()), "amount": 250.0},
+            headers=customer_headers,
         )
         assert response.status_code == 404
         assert response.json()["detail"] == "Order not found"
 
 
-def test_create_order_success(client):
+def test_create_order_success(client, customer_headers):
     """Creates Razorpay order and returns expected payload in paise."""
     order_id = ObjectId()
     mock_order = {
@@ -63,6 +118,7 @@ def test_create_order_success(client):
         response = client.post(
             "/payments/create-order",
             json={"order_id": str(order_id), "amount": 250.0},
+            headers=customer_headers,
         )
         assert response.status_code == 200
         data = response.json()
@@ -77,9 +133,22 @@ def test_create_order_success(client):
         assert args[1]["$set"]["razorpay_order_id"] == "order_rzp_test_12345"
 
 
-def test_verify_payment_invalid_signature(client):
-    """Rejects invalid Razorpay signature with 400."""
-    with patch("app.routes.payments._get_razorpay_client") as mock_client_factory:
+def test_verify_payment_invalid_signature(client, customer_headers):
+    """Rejects invalid Razorpay signature and 'mock' bypass strings with 400."""
+    order_id = ObjectId()
+    mock_order = {
+        "_id": order_id,
+        "total_amount": 250.0,
+        "customer_email": "test@campus.edu",
+        "razorpay_order_id": "order_123",
+    }
+    with patch("app.routes.payments.database") as mock_db, \
+         patch("app.routes.payments._get_razorpay_client") as mock_client_factory:
+        mock_orders = AsyncMock()
+        mock_orders.find_one.return_value = mock_order
+        mock_db.__getitem__.return_value = mock_orders
+        mock_db.orders = mock_orders
+
         mock_rzp_client = MagicMock()
         import razorpay.errors
         mock_rzp_client.utility.verify_payment_signature.side_effect = (
@@ -92,15 +161,16 @@ def test_verify_payment_invalid_signature(client):
             json={
                 "razorpay_order_id": "order_123",
                 "razorpay_payment_id": "pay_123",
-                "razorpay_signature": "invalid_sig",
-                "order_id": str(ObjectId()),
+                "razorpay_signature": "mock_bypass_sig",
+                "order_id": str(order_id),
             },
+            headers=customer_headers,
         )
         assert response.status_code == 400
         assert response.json()["detail"] == "Invalid payment signature"
 
 
-def test_verify_payment_success(client):
+def test_verify_payment_success(client, customer_headers):
     """Verifies valid signature, updates order to paid_online, generates 4-digit OTP."""
     order_id = ObjectId()
     mock_order = {
@@ -133,6 +203,7 @@ def test_verify_payment_success(client):
                 "razorpay_signature": valid_sig,
                 "order_id": str(order_id),
             },
+            headers=customer_headers,
         )
         assert response.status_code == 200
         data = response.json()

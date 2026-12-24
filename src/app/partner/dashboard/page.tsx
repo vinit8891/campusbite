@@ -22,7 +22,8 @@ import { usePartnerAgreementGuard } from "@/hooks/partner/usePartnerAgreementGua
 import { PartnerAgreementModal } from "@/components/partner/PartnerAgreementModal";
 import { useRestaurantDashboard } from "@/hooks/restaurant/useRestaurantDashboard";
 import { getRestaurantByEmail } from "@/services/restaurantService";
-import { getRestaurantOwnerEmail } from "@/lib/authTokens";
+import { getRestaurantOwnerEmail, getTokenForRole } from "@/lib/authTokens";
+import { toast } from "sonner";
 import { ROUTES } from "@/lib/routes";
 import { API_URL } from "@/services/apiConfig";
 
@@ -87,6 +88,34 @@ export default function PartnerDashboardPage() {
   const effectiveCanteenId =
     canteenProfile?._id || canteenProfile?.email || canteenId || "canteen-partner";
 
+  const handleDownloadMoU = async () => {
+    const token = getTokenForRole("restaurant_owner");
+    if (!token) {
+      toast.error("Please log in again to download your MoU.");
+      return;
+    }
+    try {
+      const res = await fetch(
+        `${API_URL}/api/partner/agreement/download-pdf/${encodeURIComponent(effectiveCanteenId)}`,
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      if (!res.ok) {
+        throw new Error(`Download failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `CampusBite_Agreement_${effectiveCanteenId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Unable to download signed MoU PDF.");
+    }
+  };
+
   return (
     <div className="relative min-h-screen bg-stone-50/70 p-4 sm:p-6 lg:p-8">
       {/* Background blur when agreement pending */}
@@ -127,17 +156,15 @@ export default function PartnerDashboardPage() {
 
               {isAgreementSigned && (
                 <div className="pt-2">
-                  <a
+                  <button
+                    type="button"
                     id="hero-download-signed-mou-btn"
-                    href={`${API_URL}/api/partner/agreement/download-pdf/${encodeURIComponent(effectiveCanteenId)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    download
+                    onClick={handleDownloadMoU}
                     className="inline-flex items-center gap-2 px-4 py-2.5 min-h-[44px] rounded-2xl bg-white text-orange-700 hover:bg-amber-50 text-xs sm:text-sm font-extrabold shadow-md hover:shadow-lg transition-all active:scale-95 border border-white/40 cursor-pointer"
                   >
                     <FileDown className="w-4 h-4 text-orange-600" />
                     <span>Download Signed MoU (PDF)</span>
-                  </a>
+                  </button>
                 </div>
               )}
             </div>
@@ -194,19 +221,17 @@ export default function PartnerDashboardPage() {
               </div>
             </div>
             {isAgreementSigned && (
-              <a
+              <button
+                type="button"
                 id="legal-card-download-signed-mou-btn"
-                href={`${API_URL}/api/partner/agreement/download-pdf/${encodeURIComponent(effectiveCanteenId)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                download
+                onClick={handleDownloadMoU}
                 className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[44px] rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold transition-all border border-orange-200/60 shadow-xs shrink-0 cursor-pointer"
                 title="Download Signed MoU (PDF)"
               >
                 <FileDown className="w-3.5 h-3.5 text-orange-600" />
                 <span className="hidden sm:inline">Download Signed MoU (PDF)</span>
                 <span className="sm:hidden">PDF</span>
-              </a>
+              </button>
             )}
           </div>
 

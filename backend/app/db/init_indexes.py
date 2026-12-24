@@ -116,25 +116,28 @@ async def ensure_database_indexes(db: Any = None) -> None:
         await _safe_create_index(merchant_agreements, [("canteen_id", 1), ("accepted_at", -1)])
         await _safe_create_index(merchant_agreements, [("terms_version", 1)])
 
-    # 5. Coupons: fast code lookup and default welcome coupon seed
+    # 5. Coupons: fast code lookup (default welcome coupon seed restricted to non-production)
     if coupons is not None:
         await _safe_create_index(coupons, [("code", 1)], unique=True, sparse=True)
         await _safe_create_index(coupons, [("is_active", 1)])
-        try:
-            existing = await coupons.find_one({"code": "CAMPUS60"})
-            if not existing:
-                await coupons.insert_one({
-                    "code": "CAMPUS60",
-                    "discount_type": "flat",
-                    "discount_value": 60.0,
-                    "min_order_value": 60.0,
-                    "min_order_amount": 60.0,
-                    "max_discount": 60.0,
-                    "is_active": True,
-                    "usage_limit": 10000,
-                    "used_count": 0,
-                })
-        except Exception as seed_exc:
-            logger.debug("CAMPUS60 coupon check/seed note: %s", seed_exc)
+        import os
+        env_name = (os.getenv("ENVIRONMENT") or "development").strip().lower()
+        if env_name not in {"production", "prod"}:
+            try:
+                existing = await coupons.find_one({"code": "CAMPUS60"})
+                if not existing:
+                    await coupons.insert_one({
+                        "code": "CAMPUS60",
+                        "discount_type": "flat",
+                        "discount_value": 60.0,
+                        "min_order_value": 60.0,
+                        "min_order_amount": 60.0,
+                        "max_discount": 60.0,
+                        "is_active": True,
+                        "usage_limit": 10000,
+                        "used_count": 0,
+                    })
+            except Exception as seed_exc:
+                logger.debug("CAMPUS60 coupon check/seed note: %s", seed_exc)
 
     logger.info("Database performance indexes successfully ensured")

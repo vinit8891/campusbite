@@ -18,6 +18,8 @@ import {
 import { MessShiftRoster } from "@/components/delivery/MessShiftRoster";
 import { RiderStreakMilestoneCard } from "@/components/delivery/RiderStreakMilestoneCard";
 import { API_URL } from "@/services/apiConfig";
+import { getTokenForRole } from "@/lib/authTokens";
+import { toast } from "sonner";
 
 function DashboardSkeleton() {
   return (
@@ -53,8 +55,38 @@ export default function DeliveryDashboard() {
     partner?.phone ? getRiderCashReconciliation(partner.phone) : null
   );
 
-  const [agreementSigned, setAgreementSigned] = useState<boolean>(true);
+  const [agreementSigned, setAgreementSigned] = useState<boolean>(false);
   const [agreementChecked, setAgreementChecked] = useState(false);
+
+  const handleDownloadAgreementPdf = async () => {
+    const token = getTokenForRole("delivery_partner");
+    if (!token) {
+      toast.error("Please log in again to download your agreement.");
+      return;
+    }
+    try {
+      const res = await fetch(
+        `${API_URL}/api/delivery/agreement/download-pdf/${encodeURIComponent(effectiveRunnerId)}`,
+        {
+          headers: { Authorization: `Bearer ${token}` },
+        }
+      );
+      if (!res.ok) {
+        throw new Error(`Download failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `CampusBite_Runner_Agreement_${effectiveRunnerId}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Unable to download signed agreement PDF.");
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -86,8 +118,21 @@ export default function DeliveryDashboard() {
         if (partner?.phone) queryParams.set("phone", partner.phone);
         if (runnerId) queryParams.set("runner_id", runnerId);
 
+        const token = getTokenForRole("delivery_partner");
+        if (!token) {
+          if (active) {
+            setAgreementSigned(false);
+            setAgreementChecked(true);
+          }
+          return;
+        }
+
         const res = await fetch(
-          `${API_URL}/api/delivery/agreement/status?${queryParams.toString()}`
+          `${API_URL}/api/delivery/agreement/status?${queryParams.toString()}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+          }
         );
         if (res.ok) {
           const data = await res.json();
@@ -96,14 +141,16 @@ export default function DeliveryDashboard() {
             setAgreementChecked(true);
           }
         } else {
+          // Fail closed on 401/403/5xx
           if (active) {
-            setAgreementSigned(partner?.agreement_signed ?? true);
+            setAgreementSigned(false);
             setAgreementChecked(true);
           }
         }
       } catch {
+        // Fail closed on network error
         if (active) {
-          setAgreementSigned(partner?.agreement_signed ?? true);
+          setAgreementSigned(false);
           setAgreementChecked(true);
         }
       }
@@ -310,17 +357,15 @@ export default function DeliveryDashboard() {
             </div>
           </div>
 
-          <a
+          <button
+            type="button"
             id="download-runner-signed-agreement-btn"
-            href={`${API_URL}/api/delivery/agreement/download-pdf/${encodeURIComponent(effectiveRunnerId)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            download
+            onClick={handleDownloadAgreementPdf}
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 hover:text-orange-800 text-xs font-extrabold border border-orange-200/80 shadow-xs transition-all active:scale-98 cursor-pointer shrink-0"
           >
             <FileDown className="w-4 h-4 text-orange-600" />
             <span>Download Signed Agreement (PDF)</span>
-          </a>
+          </button>
         </div>
       )}
 

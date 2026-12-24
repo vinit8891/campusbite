@@ -75,8 +75,47 @@ def _build_canteen_query(identifier: str) -> dict:
     return {"$or": clauses}
 
 
+async def _assert_canteen_identity(current_user: dict, canteen_id: str) -> None:
+    """Ensure authenticated RESTAURANT_OWNER owns the requested canteen (ADMIN bypasses)."""
+    role = current_user.get("role")
+    if role == ADMIN:
+        return
+    if role != RESTAURANT_OWNER:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions for partner agreement resource",
+        )
+
+    clean_id = (canteen_id or "").strip()
+    token_email = (current_user.get("email") or current_user.get("sub") or "").strip().lower()
+    token_sub = str(current_user.get("sub") or "").strip()
+
+    if token_email and clean_id.lower() == token_email:
+        return
+    if token_sub and clean_id == token_sub:
+        return
+
+    canteen = None
+    if clean_id:
+        query = _build_canteen_query(clean_id)
+        canteen = await database["canteens"].find_one(query)
+        if not canteen:
+            canteen = await database["restaurants"].find_one(query)
+
+    if canteen:
+        canteen_email = str(canteen.get("email") or canteen.get("owner_email") or "").strip().lower()
+        owner_id = str(canteen.get("owner_id") or canteen.get("user_id") or "").strip()
+        if (token_email and canteen_email == token_email) or (token_sub and owner_id and owner_id == token_sub):
+            return
+
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="You can only access or execute agreements for your own canteen",
+    )
+
+
 async def ensure_agreement_signed(
-    current_user: Annotated[dict, Depends(get_current_user)],
+    current_user: Annotated[dict, Depends(require_roles(RESTAURANT_OWNER, ADMIN))],
 ) -> dict:
     """
     Dependency that inspects the authenticated canteen's document in MongoDB.
@@ -127,6 +166,7 @@ async def ensure_agreement_signed(
 async def accept_agreement(
     request: Request,
     payload: MerchantAgreementAcceptance,
+    current_user: Annotated[dict, Depends(require_roles(RESTAURANT_OWNER, ADMIN))],
 ):
     """
     Records legally binding click-wrap agreement acceptance in MongoDB:
@@ -136,6 +176,7 @@ async def accept_agreement(
     4. Inserts immutable audit log entry into merchant_agreements.
     5. Updates canteen record with agreement_signed=True, fssai_number, version, and timestamp.
     """
+    await _assert_canteen_identity(current_user, payload.canteen_id)
     forwarded = request.headers.get("x-forwarded-for")
     if forwarded:
         client_ip = forwarded.split(",")[0].strip()
@@ -222,13 +263,16 @@ async def accept_agreement(
 @router.get("/agreement-status", response_model=AgreementStatusResponse)
 @alias_router.get("/agreement-status", response_model=AgreementStatusResponse)
 async def get_agreement_status(
+    current_user: Annotated[dict, Depends(require_roles(RESTAURANT_OWNER, ADMIN))],
     canteen_id: Annotated[Optional[str], Query()] = None,
-    current_user: Annotated[Optional[dict], Depends(get_current_user)] = None,
 ):
     """
     Returns whether the merchant partner has executed the master agreement,
     along with current legal terms text and SHA-256 hash.
     """
+    if canteen_id:
+        await _assert_canteen_identity(current_user, canteen_id)
+
     lookup_id = canteen_id
     if not lookup_id and current_user:
         lookup_id = current_user.get("email") or current_user.get("sub")
@@ -321,6 +365,7 @@ async def update_partner_menu(
 @alias_router.get("/agreement/download-pdf/{canteen_id}")
 async def download_agreement_pdf(
     canteen_id: str,
+    current_user: Annotated[dict, Depends(require_roles(RESTAURANT_OWNER, ADMIN))],
 ):
     """
     Automated PDF Export Route:
@@ -329,6 +374,8 @@ async def download_agreement_pdf(
     clean_id = (canteen_id or "").strip()
     if not clean_id:
         raise HTTPException(status_code=400, detail="Canteen ID is required")
+
+    await _assert_canteen_identity(current_user, clean_id)
 
     # 1. Query merchant_agreements in MongoDB
     agreement = await database["merchant_agreements"].find_one(

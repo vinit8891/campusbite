@@ -215,10 +215,22 @@ def test_download_agreement_pdf_endpoint_success():
             return mock_restaurants
         return MagicMock()
 
+    from app.auth.roles import RESTAURANT_OWNER
+    from app.auth.security import create_access_token
+    owner_headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': 'canteen-zeal-1', 'email': 'canteen@zeal.edu', 'role': RESTAURANT_OWNER})}"
+    }
+    other_headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': 'other-canteen', 'email': 'other@zeal.edu', 'role': RESTAURANT_OWNER})}"
+    }
+
     with patch("app.routers.partner.database") as mock_db:
         mock_db.__getitem__.side_effect = db_getitem
 
-        resp = client.get("/api/partner/agreement/download-pdf/canteen-zeal-1")
+        assert client.get("/api/partner/agreement/download-pdf/canteen-zeal-1").status_code == 401
+        assert client.get("/api/partner/agreement/download-pdf/canteen-zeal-1", headers=other_headers).status_code == 403
+
+        resp = client.get("/api/partner/agreement/download-pdf/canteen-zeal-1", headers=owner_headers)
 
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "application/pdf"
@@ -247,10 +259,16 @@ def test_download_agreement_pdf_endpoint_not_found():
             return mock_restaurants
         return MagicMock()
 
+    from app.auth.roles import ADMIN
+    from app.auth.security import create_access_token
+    admin_headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': 'admin@campus.edu', 'email': 'admin@campus.edu', 'role': ADMIN})}"
+    }
+
     with patch("app.routers.partner.database") as mock_db:
         mock_db.__getitem__.side_effect = db_getitem
 
-        resp = client.get("/api/partner/agreement/download-pdf/unknown-canteen")
+        resp = client.get("/api/partner/agreement/download-pdf/unknown-canteen", headers=admin_headers)
         assert resp.status_code == 404
         assert "not found" in resp.json()["detail"].lower()
 

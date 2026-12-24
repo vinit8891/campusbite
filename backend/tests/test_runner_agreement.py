@@ -249,10 +249,22 @@ def test_download_runner_agreement_pdf_endpoint_success():
             return mock_runners
         return MagicMock()
 
+    from app.auth.roles import DELIVERY_PARTNER
+    from app.auth.security import create_access_token
+    runner_headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': 'runner-01', 'phone': '9876543210', 'role': DELIVERY_PARTNER})}"
+    }
+    other_headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': 'runner-99', 'phone': '9111111111', 'role': DELIVERY_PARTNER})}"
+    }
+
     with patch("app.routers.delivery.database") as mock_db:
         mock_db.__getitem__.side_effect = db_getitem
 
-        resp = client.get("/api/delivery/agreement/download-pdf/runner-01")
+        assert client.get("/api/delivery/agreement/download-pdf/runner-01").status_code == 401
+        assert client.get("/api/delivery/agreement/download-pdf/runner-01", headers=other_headers).status_code == 403
+
+        resp = client.get("/api/delivery/agreement/download-pdf/runner-01", headers=runner_headers)
 
         assert resp.status_code == 200
         assert resp.headers["content-type"] == "application/pdf"
@@ -277,10 +289,16 @@ def test_download_runner_agreement_pdf_endpoint_not_found():
             return mock_runners
         return MagicMock()
 
+    from app.auth.roles import ADMIN
+    from app.auth.security import create_access_token
+    admin_headers = {
+        "Authorization": f"Bearer {create_access_token({'sub': 'admin@campus.edu', 'email': 'admin@campus.edu', 'role': ADMIN})}"
+    }
+
     with patch("app.routers.delivery.database") as mock_db:
         mock_db.__getitem__.side_effect = db_getitem
 
-        resp = client.get("/api/delivery/agreement/download-pdf/unknown-runner")
+        resp = client.get("/api/delivery/agreement/download-pdf/unknown-runner", headers=admin_headers)
         assert resp.status_code == 404
         assert "not found" in resp.json()["detail"].lower()
 
@@ -316,7 +334,13 @@ def test_accept_runner_agreement_endpoint():
             "status": "LEGALLY_EXECUTED",
         }
 
-        resp = client.post("/api/delivery/accept-agreement", json=payload)
+        from app.auth.roles import DELIVERY_PARTNER
+        from app.auth.security import create_access_token
+        runner_headers = {
+            "Authorization": f"Bearer {create_access_token({'sub': 'runner-01', 'phone': '9876543210', 'role': DELIVERY_PARTNER})}"
+        }
+        assert client.post("/api/delivery/accept-agreement", json=payload).status_code == 401
+        resp = client.post("/api/delivery/accept-agreement", json=payload, headers=runner_headers)
         assert resp.status_code == 200
         data = resp.json()
         assert data["status"] == "success"
