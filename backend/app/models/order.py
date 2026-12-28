@@ -4,9 +4,11 @@ import re
 from bson import ObjectId
 from bson.errors import InvalidId
 
+from app.core.logging import get_logger
 from app.db.database import database
 from app.schemas.order import Order, OrderCreate, OrderCreateRequest
 
+logger = get_logger(__name__)
 order_collection = database["orders"]
 
 
@@ -1090,8 +1092,12 @@ async def update_order_status(
             if c_phone:
                 for c_name in ["couriers", "delivery_partners", "users"]:
                     await database[c_name].update_many({"phone": c_phone}, {"$unset": u_fields})
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Failed to clear courier active run fields order_id=%s error=%s",
+                order_id,
+                exc,
+            )
 
     return result.matched_count > 0 or result.modified_count > 0
 

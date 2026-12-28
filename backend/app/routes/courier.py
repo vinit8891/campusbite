@@ -32,7 +32,10 @@ from app.models.order import (
     get_delivery_orders,
     normalize_order_financials,
 )
+from app.core.logging import get_logger
 from app.db.database import get_database, database
+
+logger = get_logger(__name__)
 
 
 
@@ -191,8 +194,13 @@ async def get_courier_active_orders(
                         await col.update_many(c_filter, {"$unset": unset_fields})
                     if rider_phone:
                         await col.update_many({"phone": rider_phone}, {"$unset": unset_fields})
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(
+                    "Failed to clear stale active run fields col=%s courier_id=%s error=%s",
+                    col_name,
+                    target_courier_id,
+                    exc,
+                )
         return {"success": True, "active_run": None, "orders": [], "count": 0, "status": "idle"}
 
     formatted_orders = []
@@ -242,13 +250,21 @@ async def get_courier_profile(
     if not partner and rider_phone:
         try:
             partner = await get_delivery_partner_by_phone(rider_phone)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Fallback courier lookup by phone failed courier_id=%s error=%s",
+                target_courier_id,
+                exc,
+            )
     if not partner and target_courier_id:
         try:
             partner = await get_delivery_partner_by_id(target_courier_id)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Fallback courier lookup by id failed courier_id=%s error=%s",
+                target_courier_id,
+                exc,
+            )
 
     # Directly calculate cash_in_hand from real unpaid COD orders:
     cod_query: dict[str, Any] = {
@@ -346,13 +362,21 @@ async def get_courier_stats(
     if not partner and rider_phone:
         try:
             partner = await get_delivery_partner_by_phone(rider_phone)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Fallback courier lookup by phone failed courier_id=%s error=%s",
+                target_courier_id,
+                exc,
+            )
     if not partner and target_courier_id:
         try:
             partner = await get_delivery_partner_by_id(target_courier_id)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Fallback courier lookup by id failed courier_id=%s error=%s",
+                target_courier_id,
+                exc,
+            )
 
     # Directly calculate cash_in_hand from real unpaid COD orders:
     cod_query: dict[str, Any] = {
@@ -542,16 +566,22 @@ async def get_courier_today_milestones(
     if database is not None:
         completed_today = await database["orders"].count_documents(order_query)
 
+    from app.payments.amounts import (
+        MILESTONE_TIER_1,
+        MILESTONE_TIER_2,
+        MILESTONE_TIER_3,
+    )
+
     bonus_earned = 0.0
     unlocked_tier = None
-    if completed_today >= 15:
-        bonus_earned = 100.0
+    if completed_today >= MILESTONE_TIER_3["count"]:
+        bonus_earned = float(MILESTONE_TIER_3["bonus"])
         unlocked_tier = "Tier 3"
-    elif completed_today >= 10:
-        bonus_earned = 60.0
+    elif completed_today >= MILESTONE_TIER_2["count"]:
+        bonus_earned = float(MILESTONE_TIER_2["bonus"])
         unlocked_tier = "Tier 2"
-    elif completed_today >= 5:
-        bonus_earned = 30.0
+    elif completed_today >= MILESTONE_TIER_1["count"]:
+        bonus_earned = float(MILESTONE_TIER_1["bonus"])
         unlocked_tier = "Tier 1"
 
     end_of_day_ist = now_ist.replace(hour=23, minute=59, second=59, microsecond=999999)

@@ -33,8 +33,8 @@ def _get_coll(db, coll_name: str):
     if hasattr(db, "__getitem__"):
         try:
             return db[coll_name]
-        except (KeyError, TypeError):
-            pass
+        except (KeyError, TypeError) as exc:
+            logger.debug("Subscription collection subscript fallback coll=%s error=%s", coll_name, exc)
     if hasattr(db, coll_name):
         return getattr(db, coll_name)
     return getattr(database, coll_name, database[coll_name])
@@ -44,8 +44,8 @@ def _sub_filter(sub_id: str) -> dict:
     conditions = [{"subscription_id": sub_id}]
     try:
         conditions.append({"_id": ObjectId(sub_id)})
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.debug("Subscription id is not a valid ObjectId sub_id=%s error=%s", sub_id, exc)
     conditions.append({"_id": sub_id})
     return {"$or": conditions}
 

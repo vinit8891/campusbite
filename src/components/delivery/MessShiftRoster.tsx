@@ -36,6 +36,7 @@ export function MessShiftRoster({
   const [slots, setSlots] = useState<CourierShiftSlot[]>([]);
   const [myReservations, setMyReservations] = useState<CourierShiftReservation[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [busySlotId, setBusySlotId] = useState<string | null>(null);
 
   const todayStr = new Date().toISOString().slice(0, 10);
@@ -44,6 +45,7 @@ export function MessShiftRoster({
 
   const loadData = async () => {
     setLoading(true);
+    setError(null);
     try {
       const [slotsRes, myRes] = await Promise.all([
         getMessShiftSlots(targetDateStr),
@@ -51,78 +53,14 @@ export function MessShiftRoster({
       ]);
       setSlots(slotsRes.items || []);
       setMyReservations(myRes.items || []);
-    } catch {
-      // Offline fallback mock data for testing
-      setSlots([
-        {
-          wave_slot_id: "LUNCH_WAVE_1",
-          label: "Lunch Wave 1 (1:00 PM)",
-          delivery_window: "12:45 PM – 1:15 PM",
-          shift_date: targetDateStr,
-          cutoff_time: "12:30 IST",
-          minutes_until_cutoff: 35,
-          is_past_cutoff: false,
-          guaranteed_base_payout: 20.0,
-          addon_payout_per_order: 10.0,
-          expected_payout_range: "₹20 – ₹60",
-          capacity: 5,
-          reserved_count: 2,
-          is_available: true,
-          is_reserved_by_me: false,
-          status: "AVAILABLE",
-        },
-        {
-          wave_slot_id: "LUNCH_WAVE_2",
-          label: "Lunch Wave 2 (1:30 PM)",
-          delivery_window: "1:15 PM – 1:45 PM",
-          shift_date: targetDateStr,
-          cutoff_time: "13:00 IST",
-          minutes_until_cutoff: 65,
-          is_past_cutoff: false,
-          guaranteed_base_payout: 20.0,
-          addon_payout_per_order: 10.0,
-          expected_payout_range: "₹20 – ₹60",
-          capacity: 5,
-          reserved_count: 1,
-          is_available: true,
-          is_reserved_by_me: false,
-          status: "AVAILABLE",
-        },
-        {
-          wave_slot_id: "DINNER_WAVE_1",
-          label: "Dinner Wave 1 (8:15 PM)",
-          delivery_window: "8:00 PM – 8:30 PM",
-          shift_date: targetDateStr,
-          cutoff_time: "19:45 IST",
-          minutes_until_cutoff: 240,
-          is_past_cutoff: false,
-          guaranteed_base_payout: 20.0,
-          addon_payout_per_order: 10.0,
-          expected_payout_range: "₹20 – ₹70",
-          capacity: 5,
-          reserved_count: 3,
-          is_available: true,
-          is_reserved_by_me: false,
-          status: "AVAILABLE",
-        },
-        {
-          wave_slot_id: "DINNER_WAVE_2",
-          label: "Dinner Wave 2 (9:00 PM)",
-          delivery_window: "8:45 PM – 9:15 PM",
-          shift_date: targetDateStr,
-          cutoff_time: "20:30 IST",
-          minutes_until_cutoff: 285,
-          is_past_cutoff: false,
-          guaranteed_base_payout: 20.0,
-          addon_payout_per_order: 10.0,
-          expected_payout_range: "₹20 – ₹70",
-          capacity: 5,
-          reserved_count: 0,
-          is_available: true,
-          is_reserved_by_me: false,
-          status: "AVAILABLE",
-        },
-      ]);
+    } catch (err) {
+      setSlots([]);
+      setMyReservations([]);
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load mess wave shift slots. Please try again."
+      );
     } finally {
       setLoading(false);
     }
@@ -258,6 +196,37 @@ export function MessShiftRoster({
           </h3>
         </div>
 
+        {loading ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="h-44 rounded-2xl border border-stone-200 bg-stone-50 animate-pulse" />
+            <div className="h-44 rounded-2xl border border-stone-200 bg-stone-50 animate-pulse" />
+          </div>
+        ) : error ? (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-6 text-center space-y-2">
+            <p className="text-sm font-bold text-rose-900">
+              Could not load wave shift slots
+            </p>
+            <p className="text-xs text-rose-700">{error}</p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void loadData()}
+              className="mt-1 border-rose-200 text-rose-800 hover:bg-rose-100"
+            >
+              Retry
+            </Button>
+          </div>
+        ) : slots.length === 0 ? (
+          <div className="rounded-2xl border border-stone-200 bg-stone-50 p-6 text-center">
+            <p className="text-sm font-bold text-stone-700">
+              No mess wave shifts published for {selectedDate === "today" ? "today" : "tomorrow"}
+            </p>
+            <p className="mt-1 text-xs text-stone-500">
+              Check back later or continue claiming live on-demand drops.
+            </p>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {slots.map((slot) => {
             const isReserved = slot.is_reserved_by_me;
@@ -347,6 +316,7 @@ export function MessShiftRoster({
             );
           })}
         </div>
+        )}
       </div>
 
       {/* My Reserved Shifts Stream */}

@@ -142,8 +142,12 @@ async def get_restaurant_today_settlement(
                             target_email = r_doc["email"].strip().lower()
                         if r_doc.get("name"):
                             restaurant_name = r_doc["name"]
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning(
+                        "Failed resolving restaurant email for settlement lookup restaurant_id=%s error=%s",
+                        target_rest_id,
+                        exc,
+                    )
         if not target_email:
             target_email = user_email
 
@@ -375,8 +379,12 @@ async def fetch_restaurant_settlements(
                             resolved_email = r_doc["email"].strip().lower()
                         if r_doc.get("name"):
                             restaurant_name = r_doc["name"]
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning(
+                        "Failed resolving restaurant email for settlement lookup restaurant_id=%s error=%s",
+                        target_id,
+                        exc,
+                    )
 
         query = {}
         if role == RESTAURANT_OWNER and user_email:

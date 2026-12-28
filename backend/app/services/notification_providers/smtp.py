@@ -88,7 +88,7 @@ class SmtpNotificationProvider(NotificationProvider):
             try:
                 import sentry_sdk
                 sentry_sdk.capture_exception(exc)
-            except Exception:
-                pass
+            except Exception as sentry_exc:
+                logger.debug("Sentry capture skipped for smtp: %s", sentry_exc)
             return STATUS_FAILED
 

@@ -368,8 +368,13 @@ async def get_active_run(
                     await col.update_many(c_filter, {"$unset": unset_fields})
                 if target_phone:
                     await col.update_many({"phone": target_phone}, {"$unset": unset_fields})
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(
+                    "Failed to clear stale active run in col=%s courier_id=%s error=%s",
+                    col_name,
+                    cid,
+                    exc,
+                )
 
     # 1. Check courier document for current_order_id / active_order_id / active_run
     courier_doc = None
@@ -387,8 +392,13 @@ async def get_active_run(
                     courier_doc = await col.find_one({"_id": str(courier_id)})
                 if courier_doc:
                     break
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Courier document lookup failed col=%s courier_id=%s error=%s",
+                col_name,
+                courier_id,
+                exc,
+            )
 
     order_ref = None
     if courier_doc:

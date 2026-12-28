@@ -438,7 +438,7 @@ export default function DeliveryDashboard() {
                     Available Orders & Batch Drops
                   </h3>
                   <p className="text-xs text-stone-500">
-                    Claim single or bundled hostel deliveries (+₹20/drop)
+                    Claim single or bundled hostel deliveries (₹20 base + ₹14/batch add-on)
                   </p>
                 </div>
               </div>

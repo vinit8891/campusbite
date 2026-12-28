@@ -10,17 +10,29 @@ Set these in `backend/.env` before starting the server.
 |----------|----------|-------------|
 | `MONGODB_URL` | Yes | MongoDB connection string |
 | `DATABASE_NAME` | Yes | Database name |
-| `SECRET_KEY` or `JWT_SECRET` | Yes | JWT signing secret |
-| `RAZORPAY_KEY_ID` | Yes* | Razorpay key (*skipped in mock mode) |
+| `SECRET_KEY` or `JWT_SECRET` | Yes | JWT signing secret (min 32 chars in production) |
+| `RAZORPAY_KEY_ID` | Yes* | Razorpay key (*skipped in mock mode; must be `rzp_live_*` in production) |
 | `RAZORPAY_KEY_SECRET` | Yes* | Razorpay secret (*skipped in mock mode) |
-| `RAZORPAY_WEBHOOK_SECRET` | Recommended | Webhook signature verification |
+| `RAZORPAY_WEBHOOK_SECRET` | Yes (Production) | Webhook signature verification (fail-fast required in production) |
+| `FRONTEND_URL` | Recommended (Production) | Public frontend base URL (e.g. `https://campusbite.in`) for email links |
+| `ALLOWED_ORIGINS` | Production | Comma/newline-separated frontend origins (no `*` wildcard) |
 | `ADMIN_EMAIL` | Recommended | Admin login email |
 | `ADMIN_PASSWORD` | Recommended | Admin login password |
-| `ALLOWED_ORIGINS` | Production | Comma/newline-separated frontend origins |
+| `NOTIFICATION_PROVIDER` | Optional | Email transport provider (e.g. `resend` in `render.yaml`) |
+| `RESEND_API_KEY` | Recommended (Production) | Resend REST API key for transactional email |
+| `RESEND_FROM_EMAIL` | Optional | Sender email address for Resend notifications |
+| `SENTRY_DSN` | Recommended (Production) | Sentry DSN for backend error tracking |
+| `SUBSCRIPTION_SCHEDULER_ENABLED` | Optional | `true`/`false` to toggle background subscription scheduler (default `false` in `render.yaml`) |
 | `APP_NAME` | Optional | Shown in `/health` (default: CampusBite API) |
 | `APP_VERSION` | Optional | Shown in `/health` (default: 1.0.0) |
 | `ENVIRONMENT` | Optional | e.g. `production`, `staging` (default: development) |
-| `RAZORPAY_MOCK` | Optional | `1` to skip live Razorpay credential checks at boot |
+| `RAZORPAY_MOCK` | Optional | `1` to skip live Razorpay credential checks outside production (blocked in production) |
+
+## Runtime versions & deployment alignment
+
+- **CI (`.github/workflows/ci.yml`)**: Node.js `20` (`npm install` matching `vercel.json`), Python `3.12`.
+- **Frontend (`vercel.json`)**: `installCommand: npm install`, `buildCommand: npm run build` (framework: `nextjs`).
+- **Backend (`render.yaml`)**: `rootDir: backend`, `buildCommand: pip install -r requirements.txt`, `startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT`, `healthCheckPath: /health/ready`. (Note: pin `PYTHON_VERSION=3.12` in Render service settings to match CI.)
 
 ## Production startup
 

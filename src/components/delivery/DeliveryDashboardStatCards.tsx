@@ -33,7 +33,7 @@ export function DeliveryDashboardStatCards({
           ₹{earningsToday}
         </h2>
         <p className="mt-1 text-[10px] sm:text-xs font-medium text-emerald-700/80">
-          +₹20 / completed run
+          ₹20 base / +₹14 batch add-on
         </p>
       </div>
 

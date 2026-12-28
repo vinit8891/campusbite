@@ -6,7 +6,10 @@ from datetime import datetime, UTC
 
 from fastapi import HTTPException
 
+from app.core.logging import get_logger
 from app.models.order import get_order_by_id
+
+logger = get_logger(__name__)
 from app.models.payment import (
     claim_webhook_event,
     create_payment_attempt,
@@ -93,10 +96,37 @@ def trusted_order_amount_paise(order: dict) -> int:
             stored = int(order["amount_paise"])
             if stored > 0:
                 return stored
-        except (TypeError, ValueError):
-            pass
+        except (TypeError, ValueError) as exc:
+            logger.warning(
+                "Invalid amount_paise on order_id=%s value=%r error=%s",
+                order.get("_id"),
+                order.get("amount_paise"),
+                exc,
+            )
 
     items = order.get("items") or []
+    if items:
+        rupees = calculate_payable_amount(items)
+        return to_paise(rupees)
+
+    fallback_total = (
+        order.get("total_amount")
+        if order.get("total_amount") is not None
+        else order.get("total")
+    )
+    if fallback_total is not None:
+        try:
+            stored_total = to_paise(float(fallback_total))
+            if stored_total > 0:
+                return stored_total
+        except (TypeError, ValueError) as exc:
+            logger.warning(
+                "Invalid fallback total on order_id=%s value=%r error=%s",
+                order.get("_id"),
+                fallback_total,
+                exc,
+            )
+
     rupees = calculate_payable_amount(items)
     return to_paise(rupees)
 

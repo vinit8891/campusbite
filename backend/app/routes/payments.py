@@ -16,7 +16,14 @@ from app.core.logging import get_logger
 from app.core.rate_limiter import limiter
 from app.db.database import database
 from app.models.order import get_order_query
+from app.payments.amounts import assert_client_total_matches, from_paise
 from app.payments.config import PaymentConfigError, is_razorpay_mock_mode, require_razorpay_credentials
+from app.payments.constants import PAYMENT_STATUS_PAID
+from app.payments.razorpay_client import verify_payment_signature
+from app.payments.service import (
+    assert_customer_owns_order,
+    trusted_order_amount_paise,
+)
 from app.services.notification_service import (
     notify_order_placed,
     schedule_notification,
@@ -48,24 +55,8 @@ def _get_razorpay_client():
 
 
 def _assert_customer_owns_order(order: dict, current_user: dict) -> None:
-    """Verify the authenticated customer owns this order."""
-    sub = current_user.get("sub")
-    if sub and order.get("customer_id") and str(order.get("customer_id")) == str(sub):
-        return
-    token_email = current_user.get("email")
-    if (
-        token_email
-        and order.get("customer_email")
-        and str(token_email).lower() == str(order.get("customer_email")).lower()
-    ):
-        return
-    token_phone = current_user.get("phone")
-    if token_phone and order.get("phone") and str(token_phone) == str(order.get("phone")):
-        return
-    raise HTTPException(
-        status_code=403,
-        detail="You can only manage payments for your own orders",
-    )
+    """Delegate ownership verification to canonical payment service helper."""
+    assert_customer_owns_order(order, current_user)
 
 
 class CreateOrderPayload(BaseModel):
@@ -110,17 +101,11 @@ async def create_order(
 
     _assert_customer_owns_order(order, current_user)
 
-    total_amount = (
-        order.get("total_amount")
-        if order.get("total_amount") is not None
-        else order.get("total")
-    )
-    if total_amount is None:
-        raise HTTPException(status_code=400, detail="Order total is unavailable")
-
-    amount_in_paise = int(round(float(total_amount) * 100))
+    amount_in_paise = trusted_order_amount_paise(order)
     if amount_in_paise <= 0:
         raise HTTPException(status_code=400, detail="Invalid order amount")
+
+    assert_client_total_matches(payload.amount, from_paise(amount_in_paise))
 
     client, key_id, _ = _get_razorpay_client()
 
@@ -186,25 +171,43 @@ async def verify_payment(
 
     _assert_customer_owns_order(order, current_user)
 
+    if order.get("payment_status") in ("paid_online", PAYMENT_STATUS_PAID):
+        if (
+            order.get("razorpay_payment_id")
+            and order.get("razorpay_payment_id") != payload.razorpay_payment_id
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="Order already paid with a different payment id.",
+            )
+        return {
+            "success": True,
+            "status": order.get("payment_status"),
+            "idempotent": True,
+        }
+
     stored_rzp_order_id = order.get("razorpay_order_id")
     if stored_rzp_order_id and stored_rzp_order_id != payload.razorpay_order_id:
         raise HTTPException(status_code=400, detail="Razorpay order ID mismatch")
 
-    client, _, _ = _get_razorpay_client()
+    _, _, key_secret = _get_razorpay_client()
 
-    is_valid = False
     try:
-        client.utility.verify_payment_signature({
-            "razorpay_order_id": payload.razorpay_order_id,
-            "razorpay_payment_id": payload.razorpay_payment_id,
-            "razorpay_signature": payload.razorpay_signature,
-        })
-        is_valid = True
+        is_valid = verify_payment_signature(
+            payload.razorpay_order_id,
+            payload.razorpay_payment_id,
+            payload.razorpay_signature,
+            key_secret=key_secret,
+        )
+    except PaymentConfigError as exc:
+        logger.warning("payments.verify config error order_id=%s error=%s", payload.order_id, exc)
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     except Exception as exc:
         logger.warning("payments.verify signature check failed order_id=%s error=%s", payload.order_id, exc)
         is_valid = False
 
     if not is_valid:
+        logger.warning("payments.verify invalid signature order_id=%s", payload.order_id)
         raise HTTPException(status_code=400, detail="Invalid payment signature")
 
     delivery_otp = order.get("delivery_otp")

@@ -87,8 +87,8 @@ class NotificationService:
             try:
                 import sentry_sdk
                 sentry_sdk.capture_exception(exc)
-            except Exception:
-                pass
+            except Exception as sentry_exc:
+                logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
             status = STATUS_FAILED
 
         try:
@@ -110,8 +110,8 @@ class NotificationService:
             try:
                 import sentry_sdk
                 sentry_sdk.capture_exception(exc)
-            except Exception:
-                pass
+            except Exception as sentry_exc:
+                logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 def get_notification_service() -> NotificationService:
@@ -188,8 +188,8 @@ async def send_password_reset_email(
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 async def send_restaurant_status_update(order_id: str, status: str, **kwargs: Any) -> None:
@@ -225,8 +225,8 @@ async def send_restaurant_status_update(order_id: str, status: str, **kwargs: An
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 async def notify_order_placed(order_id: str, **kwargs: Any) -> None:
@@ -258,8 +258,8 @@ async def notify_order_placed(order_id: str, **kwargs: Any) -> None:
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 async def notify_order_accepted(order_id: str, **kwargs: Any) -> None:
@@ -285,8 +285,8 @@ async def notify_order_accepted(order_id: str, **kwargs: Any) -> None:
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 async def notify_delivery_assigned(order_id: str, **kwargs: Any) -> None:
@@ -318,8 +318,8 @@ async def notify_delivery_assigned(order_id: str, **kwargs: Any) -> None:
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 async def notify_order_delivered(order_id: str, **kwargs: Any) -> None:
@@ -345,8 +345,8 @@ async def notify_order_delivered(order_id: str, **kwargs: Any) -> None:
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 async def notify_refund_initiated(
@@ -376,8 +376,8 @@ async def notify_refund_initiated(
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 async def notify_subscription_orders_generated(
@@ -439,8 +439,8 @@ async def notify_subscription_orders_generated(
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 async def notify_subscription_renewed(
@@ -483,8 +483,8 @@ async def notify_subscription_renewed(
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 async def notify_subscription_payment_failed(subscription: dict, **kwargs: Any) -> None:
@@ -508,8 +508,8 @@ async def notify_subscription_payment_failed(subscription: dict, **kwargs: Any) 
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_service: %s", sentry_exc)
 
 
 def schedule_notification(

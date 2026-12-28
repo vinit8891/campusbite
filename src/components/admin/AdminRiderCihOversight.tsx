@@ -293,7 +293,7 @@ export function AdminRiderCihOversight() {
               <span>Courier Cash-in-Hand (COD Dues) &amp; Float Control</span>
             </h2>
             <p className="text-xs sm:text-sm text-stone-600">
-              Live reconciliation of physical Cash-on-Delivery collected at hostels vs. flat ₹20 fulfilled order wages kept by student couriers.
+              Live reconciliation of physical Cash-on-Delivery collected at hostels vs. ₹20 base + ₹14 batch add-on wages kept by student couriers.
             </p>
           </div>
 
@@ -375,7 +375,7 @@ export function AdminRiderCihOversight() {
               <span>{totalWagesKept.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
             </p>
             <p className="text-xs text-teal-700 font-medium">
-              Offset by riders at flat ₹20/order fulfilled + tips
+              Offset by riders at ₹20 base + ₹14 batch add-on + tips
             </p>
           </div>
 
@@ -490,7 +490,7 @@ export function AdminRiderCihOversight() {
                 <tr>
                   <th className="px-4 py-3">Rider Name &amp; Phone</th>
                   <th className="px-4 py-3 text-right">Collected COD Cash</th>
-                  <th className="px-4 py-3 text-right">Earned Wages (Deducted @ ₹20)</th>
+                  <th className="px-4 py-3 text-right">Earned Wages (₹20 base + ₹14 add-on)</th>
                   <th className="px-4 py-3 text-right">Approved Remittances</th>
                   <th className="px-4 py-3 text-right">Net Cash Due vs Limit</th>
                   <th className="px-4 py-3 text-center">Status</th>

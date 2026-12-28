@@ -233,7 +233,7 @@ export function RunnerAgreementModal({
                   2. Dynamic Payout Model & Bi-Weekly UPI Disbursals
                 </p>
                 <p className="text-[11.5px] text-stone-600 mt-0.5">
-                  Compensation comprises a competitive base fee per completed drop, batch surge bonus (+₹20/drop) for aggregated hostel deliveries, and 100% of customer tips. Disbursals are remitted directly to the Associate&apos;s registered UPI handle on Tuesdays and Fridays (T+2 settlement cycles).
+                  Compensation comprises a ₹20.00 base fee per primary drop, ₹14.00 per additional batch drop for aggregated hostel deliveries, applicable heavy-cart/night-surge bonuses, and 100% of customer tips. Disbursals are remitted directly to the Associate&apos;s registered UPI handle on Tuesdays and Fridays (T+2 settlement cycles).
                 </p>
               </div>
 

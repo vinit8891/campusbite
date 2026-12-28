@@ -28,6 +28,7 @@ vi.mock("@/lib/authTokens", () => ({
     vehicle_number: "KA-01-1234",
   }),
   clearAuthForRole: vi.fn(),
+  getTokenForRole: vi.fn().mockReturnValue(null),
 }));
 
 vi.mock("@/services/deliveryPartnerService", () => ({

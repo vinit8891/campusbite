@@ -212,8 +212,13 @@ async def calculate_canteen_daily_settlement(
                     base_price = float(r.get("base_meal_price", 80.0))
                     gross_food_sales += base_price
                     standalone_redemptions += 1
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(
+            "Failed reading standalone meal_redemptions for restaurant_email=%s date=%s error=%s",
+            clean_email,
+            date_str,
+            exc,
+        )
 
     # If orders count is 0 but settled_record exists, backfill gross sales from settled_record
     if gross_food_sales <= 0.0 and settled_record:

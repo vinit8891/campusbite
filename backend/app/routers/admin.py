@@ -499,8 +499,13 @@ async def delete_order(
         for col_name in ["couriers", "delivery_partners", "users"]:
             try:
                 await database[col_name].update_many({"phone": courier_phone}, {"$unset": unset_fields})
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning(
+                    "Failed unassigning courier by phone from %s on order delete order_id=%s error=%s",
+                    col_name,
+                    order_id,
+                    exc,
+                )
 
     await log_admin_action(
         admin_email=admin_email,
@@ -1910,8 +1915,8 @@ async def purge_test_data(
             if col is not None:
                 try:
                     await col.delete_many({})
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed clearing collection %s during purge: %s", col_name, exc)
 
         dp_col = _get_col(database, "delivery_partners")
         if dp_col is not None:
@@ -1933,8 +1938,8 @@ async def purge_test_data(
                         }
                     },
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Failed resetting delivery_partners during purge: %s", exc)
 
     admin_email = (
         current_user.get("email") or current_user.get("sub") or "admin"
@@ -1948,8 +1953,8 @@ async def purge_test_data(
             resource_id="transactional_data",
             metadata={"message": "All transactional data cleanly purged"},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Failed logging purge_test_data audit action: %s", exc)
 
     return {
         "success": True,
@@ -1977,8 +1982,8 @@ async def purge_all_test_data(
             if col is not None:
                 try:
                     await col.delete_many({})
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed clearing collection %s during purge_all: %s", col_name, exc)
 
         # Reset couriers and delivery_partners to zero balance and zero active runs
         for col_name in ["couriers", "delivery_partners"]:
@@ -2006,8 +2011,8 @@ async def purge_all_test_data(
                             }
                         },
                     )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Failed resetting %s during purge_all: %s", col_name, exc)
 
     admin_email = (
         (admin or {}).get("email") or (admin or {}).get("sub") or "admin"
@@ -2021,8 +2026,8 @@ async def purge_all_test_data(
             resource_id="all_transaction_data",
             metadata={"message": "All orders and ledgers completely wiped to zero"},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Failed logging purge_all_data audit action: %s", exc)
 
     return {"success": True, "message": "All orders and ledgers completely wiped to zero"}
 
@@ -2088,8 +2093,8 @@ async def update_platform_system_config(
             resource_id="global_config",
             metadata=update_data,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Failed logging update_system_config audit action: %s", exc)
 
     return {
         "success": True,
@@ -2156,8 +2161,8 @@ async def toggle_canteen_status(
             resource_id=str(canteen.get("_id", canteen_id)),
             metadata={"is_accepting_orders": bool(new_status)},
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Failed logging toggle_canteen_status audit action canteen_id=%s error=%s", canteen_id, exc)
 
     return {
         "success": True,

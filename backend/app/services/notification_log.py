@@ -86,6 +86,6 @@ async def log_notification(
         try:
             import sentry_sdk
             sentry_sdk.capture_exception(exc)
-        except Exception:
-            pass
+        except Exception as sentry_exc:
+            logger.debug("Sentry capture skipped for notification_log: %s", sentry_exc)
 

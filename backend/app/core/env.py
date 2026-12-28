@@ -166,6 +166,32 @@ def validate_environment() -> None:
         logger.error("Environment validation failed: %s", joined)
         raise EnvironmentValidationError(message)
 
+    if is_prod:
+        frontend_url = (os.getenv("FRONTEND_URL") or "").strip().lower()
+        if not frontend_url or "localhost" in frontend_url or "127.0.0.1" in frontend_url or "campusbite-beta.vercel.app" in frontend_url:
+            logger.warning(
+                "Production startup warning: FRONTEND_URL is unset or points to a localhost/beta default."
+            )
+
+        allowed_origins_raw = (os.getenv("ALLOWED_ORIGINS") or "").strip().lower()
+        if not allowed_origins_raw or "localhost" in allowed_origins_raw or "127.0.0.1" in allowed_origins_raw or "campusbite-beta.vercel.app" in allowed_origins_raw:
+            logger.warning(
+                "Production startup warning: ALLOWED_ORIGINS is unset or includes a localhost/beta default."
+            )
+
+        resend_key = (os.getenv("RESEND_API_KEY") or "").strip()
+        smtp_password = (os.getenv("SMTP_PASSWORD") or "").strip()
+        if not resend_key and not smtp_password.startswith("re_"):
+            logger.warning(
+                "Production startup warning: RESEND_API_KEY is unset; transactional emails may not be delivered."
+            )
+
+        sentry_dsn = (os.getenv("SENTRY_DSN") or "").strip()
+        if not sentry_dsn:
+            logger.warning(
+                "Production startup warning: SENTRY_DSN is unset; backend error reporting is disabled."
+            )
+
     logger.info(
         "Environment validation passed (razorpay_mode=%s)",
         "mock" if (not is_prod and (razorpay_mock or key_id.startswith("rzp_test_mock"))) else "configured",

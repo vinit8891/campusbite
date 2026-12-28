@@ -8,6 +8,17 @@ import {
   MILESTONE_TIER_2,
   MILESTONE_TIER_3,
 } from "@/lib/orderPricing";
+import { getTokenForRole } from "@/lib/authTokens";
+import { authJson } from "@/services/authFetch";
+
+interface TodayMilestonesResponse {
+  success?: boolean;
+  completed_today?: number;
+  drops_completed?: number;
+  bonus_earned?: number;
+  unlocked_tier?: string | null;
+  time_left?: string;
+}
 
 export interface RiderStreakMilestoneCardProps {
   completedCount?: number;
@@ -15,20 +26,84 @@ export interface RiderStreakMilestoneCardProps {
 }
 
 export function RiderStreakMilestoneCard({
-  completedCount: initialCount = 0,
+  completedCount: initialCount,
   onReset,
 }: RiderStreakMilestoneCardProps) {
+  const hasExplicitCount = typeof initialCount === "number";
   const [isMounted, setIsMounted] = React.useState(false);
   const [timeLeft, setTimeLeft] = React.useState("");
-  const [effectiveCount, setEffectiveCount] = React.useState(initialCount);
+  const [effectiveCount, setEffectiveCount] = React.useState<number>(
+    hasExplicitCount ? initialCount : 0
+  );
+  const [loading, setLoading] = React.useState<boolean>(!hasExplicitCount);
+  const [fetchError, setFetchError] = React.useState<string | null>(null);
+  const [apiBonusEarned, setApiBonusEarned] = React.useState<number | null>(null);
 
   React.useEffect(() => {
     setIsMounted(true);
   }, []);
 
   React.useEffect(() => {
-    setEffectiveCount(initialCount);
-  }, [initialCount]);
+    if (hasExplicitCount) {
+      setEffectiveCount(initialCount);
+      setLoading(false);
+    }
+  }, [hasExplicitCount, initialCount]);
+
+  React.useEffect(() => {
+    const token = getTokenForRole("delivery_partner");
+    if (!token) {
+      if (!hasExplicitCount) {
+        setLoading(false);
+        setFetchError("Sign in to view today's live milestone progress.");
+      }
+      return;
+    }
+
+    let cancelled = false;
+    const fetchMilestones = async () => {
+      try {
+        if (!hasExplicitCount) setLoading(true);
+        const data = await authJson<TodayMilestonesResponse>(
+          "/courier/milestones/today",
+          { role: "delivery_partner" }
+        );
+        if (cancelled) return;
+        const serverCount =
+          typeof data?.completed_today === "number"
+            ? data.completed_today
+            : typeof data?.drops_completed === "number"
+              ? data.drops_completed
+              : null;
+        if (serverCount !== null) {
+          setEffectiveCount(serverCount);
+        }
+        if (typeof data?.bonus_earned === "number") {
+          setApiBonusEarned(data.bonus_earned);
+        }
+        if (typeof data?.time_left === "string" && data.time_left) {
+          setTimeLeft(data.time_left);
+        }
+        setFetchError(null);
+      } catch (err) {
+        if (cancelled) return;
+        if (!hasExplicitCount) {
+          setFetchError(
+            err instanceof Error
+              ? err.message
+              : "Could not load today's milestone progress."
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    void fetchMilestones();
+    return () => {
+      cancelled = true;
+    };
+  }, [hasExplicitCount]);
 
   React.useEffect(() => {
     const calculateTimeRemaining = () => {
@@ -81,13 +156,15 @@ export function RiderStreakMilestoneCard({
   const completedCount = effectiveCount;
 
   // Calculate current bonus unlocked
-  let currentBonusEarned = 0;
-  if (completedCount >= MILESTONE_TIER_3.count) {
-    currentBonusEarned = MILESTONE_TIER_3.bonus;
-  } else if (completedCount >= MILESTONE_TIER_2.count) {
-    currentBonusEarned = MILESTONE_TIER_2.bonus;
-  } else if (completedCount >= MILESTONE_TIER_1.count) {
-    currentBonusEarned = MILESTONE_TIER_1.bonus;
+  let currentBonusEarned = apiBonusEarned ?? 0;
+  if (apiBonusEarned === null) {
+    if (completedCount >= MILESTONE_TIER_3.count) {
+      currentBonusEarned = MILESTONE_TIER_3.bonus;
+    } else if (completedCount >= MILESTONE_TIER_2.count) {
+      currentBonusEarned = MILESTONE_TIER_2.bonus;
+    } else if (completedCount >= MILESTONE_TIER_1.count) {
+      currentBonusEarned = MILESTONE_TIER_1.bonus;
+    }
   }
 
   // Next milestone calculation
@@ -95,7 +172,7 @@ export function RiderStreakMilestoneCard({
     RIDER_MILESTONES.find((m) => completedCount < m.count) || null;
   const dropsNeeded = nextMilestone ? nextMilestone.count - completedCount : 0;
 
-  if (!isMounted) {
+  if (!isMounted || loading) {
     return (
       <div
         data-testid="rider-streak-milestone-card"
@@ -103,6 +180,20 @@ export function RiderStreakMilestoneCard({
       >
         <div className="h-6 w-48 bg-amber-100/70 rounded mb-2" />
         <div className="h-4 w-72 bg-amber-50 rounded" />
+      </div>
+    );
+  }
+
+  if (fetchError && !hasExplicitCount) {
+    return (
+      <div
+        data-testid="rider-streak-milestone-card"
+        className="w-full rounded-2xl sm:rounded-3xl border border-amber-200/90 bg-amber-50/50 p-5 sm:p-6 shadow-xs"
+      >
+        <h2 className="text-sm font-black text-stone-900">
+          Daily Milestones Unavailable
+        </h2>
+        <p className="mt-1 text-xs text-stone-600">{fetchError}</p>
       </div>
     );
   }

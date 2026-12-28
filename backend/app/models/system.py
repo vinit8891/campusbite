@@ -4,7 +4,10 @@ from datetime import datetime, timezone
 from typing import Any
 from pydantic import BaseModel, Field
 
+from app.core.logging import get_logger
 from app.db.database import database
+
+logger = get_logger(__name__)
 
 DEFAULT_SYSTEM_CONFIG: dict[str, Any] = {
     "_id": "global_config",
@@ -58,8 +61,8 @@ async def get_system_settings(db: Any = None) -> dict[str, Any]:
         default_copy = dict(DEFAULT_SYSTEM_CONFIG)
         try:
             await col.insert_one(default_copy)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to seed default system_settings error=%s", exc)
         return dict(DEFAULT_SYSTEM_CONFIG)
 
     res = dict(DEFAULT_SYSTEM_CONFIG)
@@ -82,7 +85,7 @@ async def update_system_settings(update_data: dict[str, Any], db: Any = None) ->
                 {"$set": clean_update},
                 upsert=True,
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to update system_settings error=%s", exc)
 
     return await get_system_settings(active_db)

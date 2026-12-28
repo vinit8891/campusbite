@@ -446,8 +446,12 @@ async def add_order(
             }
     except HTTPException:
         raise
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning(
+            "Failed to enrich restaurant metadata on order creation restaurant_id=%s error=%s",
+            data.get("restaurant_id"),
+            exc,
+        )
 
     # Normalize fulfillment mode ("delivery" | "takeaway") and delivery_type
     raw_fulfillment = data.get("fulfillment_mode") or data.get("delivery_type") or "delivery"
@@ -1243,8 +1247,13 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
                     "latitude": rest_doc.get("latitude") if rest_doc.get("latitude") is not None else None,
                     "longitude": rest_doc.get("longitude") if rest_doc.get("longitude") is not None else None,
                 }
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Failed to resolve restaurant snapshot by id order_id=%s restaurant_id=%s error=%s",
+                order.get("_id"),
+                rest_id,
+                exc,
+            )
 
     if not restaurant_data and order.get("restaurant_email"):
         try:
@@ -1258,8 +1267,13 @@ async def _resolve_restaurant_snapshot(order: dict) -> dict:
                     "latitude": rest_doc.get("latitude") if rest_doc.get("latitude") is not None else None,
                     "longitude": rest_doc.get("longitude") if rest_doc.get("longitude") is not None else None,
                 }
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Failed to resolve restaurant snapshot by email order_id=%s restaurant_email=%s error=%s",
+                order.get("_id"),
+                order.get("restaurant_email"),
+                exc,
+            )
 
     if not restaurant_data:
         restaurant_data = {
@@ -1916,8 +1930,12 @@ async def change_status(
             if courier_phone:
                 for col_name in ["couriers", "delivery_partners", "users"]:
                     await app_db[col_name].update_many({"phone": courier_phone}, {"$unset": unset_fields})
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning(
+                "Failed to clear courier active run fields order_id=%s error=%s",
+                order_id,
+                exc,
+            )
 
     refreshed_order = await get_order_by_id(order_id) or order
     return {

@@ -348,7 +348,7 @@ export function DeliveryOtpModal({
         <div className="mb-5 rounded-2xl bg-emerald-50 border border-emerald-200 p-2.5 text-center">
           <p className="text-xs font-bold text-emerald-900 flex items-center justify-center gap-1.5">
             <Sparkles size={14} className="text-emerald-600" />
-            <span>Successful delivery will credit +₹20 to your courier wallet</span>
+            <span>Successful delivery will credit your run payout (₹20 base / ₹14 batch add-on) to your courier wallet</span>
           </p>
         </div>
 
